@@ -3,6 +3,7 @@ name: App Android
 # Monta e publica o CultoAdministrativo.apk assinado a cada mudança no app Android.
 # As telas do sistema NÃO dependem disto: o app abre o site publicado e recebe as mudanças sozinho.
 # A assinatura usa o segredo CULTO_CHAVE_PEM (nunca fica no repositório).
+# Para gerar de novo sem mudar nada: Actions > App Android > Run workflow.
 on:
   push:
     branches: [main]
