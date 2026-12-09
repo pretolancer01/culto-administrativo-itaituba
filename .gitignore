@@ -3,3 +3,13 @@ node_modules
 .env
 *.local
 test-results/
+# App Android: compilação e chaves (a chave de assinatura NUNCA entra aqui)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+dist/
+*.p12
+*.jks
+*.keystore
+*chave*.pem

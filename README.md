@@ -112,7 +112,7 @@ Ao abrir o ano novo, **todas as congregações começam "Aguardando decisão"**.
 - **Baixar arquivo de backup:** salva um `.json` com tudo no seu computador. **Restaurar de arquivo** carrega esse arquivo de volta. Guarde esses arquivos em local seguro: eles contêm os nomes.
 
 ## Atualizar o sistema (código)
-Toda alteração enviada para a branch `main` é testada (**Actions → Testes**) e publicada (**Actions → Publicar sistema**). Para registrar uma versão: **Actions → Publicar versão → Run workflow** (ex.: `v1.0.0`).
+Toda alteração enviada para a branch `main` é testada (**Actions → Testes**) e publicada (**Actions → Publicar sistema**). O app Android é montado e publicado pela nuvem em **Actions → App Android** (veja abaixo).
 
 Para testar no próprio computador com dados fictícios:
 ```bash
@@ -126,6 +126,27 @@ No Windows, se o Playwright não tiver navegador próprio, use o Chrome instalad
 $env:CHROME = "C:\Program Files\Google\Chrome\Application\chrome.exe"; npm run test:ui
 ```
 Os testes de tela tiram capturas no celular, no tablet (em pé e deitado) e no computador.
+
+
+## Aplicativo no celular e tablet
+
+Link para mandar aos pastores: **https://pretolancer01.github.io/culto-administrativo-itaituba/#instalar**
+
+| Aparelho | O que acontece |
+|---|---|
+| Android | Botão para baixar o **CultoAdministrativo.apk** (versão mais nova das *Releases*). Depois é só instalar. |
+| iPhone / iPad | Passo a passo do Safari: Compartilhar → **Adicionar à Tela de Início**. |
+| Computador | Botão “Instalar neste computador” (Chrome/Edge) e o link para abrir no celular. |
+
+- O app Android abre o sistema publicado: **as telas se atualizam sozinhas** a cada publicação, sem baixar nada.
+- Quando o próprio app muda (pasta `android/`), o GitHub Actions (**App Android**) monta, assina e publica uma versão nova. O app avisa “Saiu uma versão nova” com o botão **Atualizar**; também dá para procurar em **Mais → Aplicativo**.
+- No app, **Imprimir** usa a impressão do Android (dá para salvar em PDF) e o backup abre “Salvar ou enviar”.
+
+### Assinatura do app (uma vez só)
+
+O APK é assinado com uma chave que **nunca** vai para o repositório. Ela fica no computador do administrador (pasta *Documentos › Culto Administrativo - chave do app*) e no segredo **`CULTO_CHAVE_PEM`** do GitHub (*Settings › Secrets and variables › Actions*). O certificado público fica em `assinatura/certificado-culto.pem`; o workflow confere se a chave combina com ele.
+
+> Guarde uma cópia da chave em lugar seguro: sem ela, uma versão nova não instala por cima e cada pessoa teria de desinstalar o app.
 
 ## Estrutura
 ```

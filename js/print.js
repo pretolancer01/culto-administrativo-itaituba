@@ -1,4 +1,5 @@
 // Monta o documento de leitura no púlpito e a folha em branco para a reunião.
+import { imprimirNoApp } from './nativo.js';
 import { listaFinal, dirigenteAnterior, nomeComCargo, congregacoesAtivas, anoAnterior, departamentosAtivos, lideresDe, nomeLider } from './logic.js';
 
 const LOGO_PADRAO = 'img/logo.png';
@@ -108,5 +109,9 @@ export function imprimir(html) {
   window.addEventListener('afterprint', fim);
   // espera a logo carregar antes de abrir a janela de impressão
   const imgs = [...alvo.querySelectorAll('img')].map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; }));
-  Promise.all(imgs).then(() => setTimeout(() => window.print(), 50));
+  Promise.all(imgs).then(() => setTimeout(() => {
+    // No app Android a impressão é do próprio Android (não há afterprint): libera ao tocar de novo na tela
+    if (imprimirNoApp('Culto Administrativo')) window.addEventListener('pointerdown', fim, { once: true });
+    else window.print();
+  }, 50));
 }

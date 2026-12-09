@@ -1,0 +1,71 @@
+name: App Android
+
+# Monta e publica o CultoAdministrativo.apk assinado a cada mudança no app Android.
+# As telas do sistema NÃO dependem disto: o app abre o site publicado e recebe as mudanças sozinho.
+# A assinatura usa o segredo CULTO_CHAVE_PEM (nunca fica no repositório).
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', 'assinatura/**', 'img/icone-192.png', '.github/workflows/apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CHAVE: ${{ secrets.CULTO_CHAVE_PEM }}
+      VERSION_NAME: '1.0'
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: echo "VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+
+      - name: Preparar a assinatura
+        if: env.CHAVE != ''
+        run: |
+          umask 077
+          printf '%s\n' "$CHAVE" > "$RUNNER_TEMP/chave.pem"
+          # confere se a chave é a mesma do certificado público do repositório
+          [ "$(openssl pkey -in "$RUNNER_TEMP/chave.pem" -pubout)" = "$(openssl x509 -in assinatura/certificado-culto.pem -pubkey -noout)" ] \
+            || { echo "::error::O segredo CULTO_CHAVE_PEM não corresponde a assinatura/certificado-culto.pem."; exit 1; }
+          SENHA=$(openssl rand -hex 16); echo "::add-mask::$SENHA"
+          openssl pkcs12 -export -inkey "$RUNNER_TEMP/chave.pem" -in assinatura/certificado-culto.pem \
+            -name culto -passout "pass:$SENHA" -out "$RUNNER_TEMP/culto.p12"
+          rm -f "$RUNNER_TEMP/chave.pem"
+          echo "KEYSTORE=$RUNNER_TEMP/culto.p12" >> "$GITHUB_ENV"
+          echo "KEYSTORE_SENHA=$SENHA" >> "$GITHUB_ENV"
+
+      - name: Compilar o app
+        run: gradle -p android assembleRelease --no-daemon
+
+      - name: Sem chave, só confere a compilação
+        if: env.CHAVE == ''
+        run: echo "::warning::Cadastre o segredo CULTO_CHAVE_PEM (Settings > Secrets and variables > Actions) para publicar o APK."
+
+      - name: Publicar versão
+        if: env.CHAVE != ''
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk dist/CultoAdministrativo.apk
+          ANT=$(git tag -l 'android-v*' --sort=-v:refname | head -1)
+          {
+            echo "Baixe o **CultoAdministrativo.apk** abaixo e abra no celular Android. Instala por cima da versão anterior."
+            echo; echo "## O que há de novo"
+            git log --no-merges --pretty=%B ${ANT:+$ANT..}HEAD -- android assinatura | grep -E '^- ' | head -12 || true
+            echo "- Melhorias e correções."
+          } > notas.md
+          gh release create "android-v$VERSION_NAME.$VERSION_CODE" dist/CultoAdministrativo.apk --target "$GITHUB_SHA" --latest \
+            --title "Culto Administrativo para Android $VERSION_NAME ($VERSION_CODE)" --notes-file notas.md
+          rm -f "$KEYSTORE"

@@ -386,6 +386,70 @@ await teste('layout do celular: menu embaixo', async () => {
 });
 await teste('layout do computador', async () => { const { c } = await capturas('computador', COMPUTADOR); await c.close(); });
 
+// ---- instalar no celular e app Android
+const UA_ANDROID = 'Mozilla/5.0 (Linux; Android 14; SM-A546E) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+const UA_IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1';
+async function telaInstalar(nome, opcoes, url = URL_APP + '#instalar') {
+  const c = await browser.newContext({ viewport: CELULAR, locale: 'pt-BR', hasTouch: true, ...opcoes });
+  const p = await c.newPage();
+  p.on('pageerror', e => erros.push(nome + ': ' + e.message));
+  await p.goto(url);
+  await p.waitForSelector('#dialogo[open] .instalar');
+  await p.screenshot({ path: SAIDA + `40-instalar-${nome}.png` });
+  return { c, p, texto: await p.locator('#dialogo .instalar').innerText() };
+}
+await teste('link #instalar no Android: botão para baixar o APK da última versão', async () => {
+  const { c, p, texto } = await telaInstalar('android', { userAgent: UA_ANDROID });
+  const href = await p.locator('[data-apk]').getAttribute('href');
+  assert.equal(href, 'https://github.com/pretolancer01/culto-administrativo-itaituba/releases/latest/download/CultoAdministrativo.apk');
+  assert.ok(texto.includes('Instalar'), texto);
+  await c.close();
+});
+await teste('link #instalar no iPhone (Safari): passo a passo da Tela de Início', async () => {
+  const { c, texto } = await telaInstalar('iphone', { userAgent: UA_IPHONE });
+  assert.ok(texto.includes('Adicionar à Tela de Início') && texto.includes('Compartilhar'), texto);
+  await c.close();
+});
+await teste('computador: botão "Instalar no celular" mostra o link para abrir no celular', async () => {
+  const c = await browser.newContext({ viewport: COMPUTADOR, locale: 'pt-BR' });
+  const p = await c.newPage();
+  await p.goto(URL_APP);
+  await p.click('#btn-instalar');
+  const t = await p.locator('#dialogo .instalar').innerText();
+  assert.ok(t.includes('culto-administrativo-itaituba/#instalar'), t);
+  await c.close();
+});
+await teste('dentro do app Android: sem botão de instalar, versão em Mais, impressão e backup pelo Android', async () => {
+  const c = await browser.newContext({ viewport: CELULAR, locale: 'pt-BR', hasTouch: true, userAgent: UA_ANDROID + ' CultoAndroid/1.0' });
+  await c.addInitScript(() => {
+    window.__nativo = { impressoes: 0, arquivos: [] };
+    window.CultoNative = {
+      info: () => JSON.stringify({ app: 'android', versao: '1.0', codigo: 105 }),
+      print: () => { window.__nativo.impressoes++; },
+      saveFile: (nome) => { window.__nativo.arquivos.push(nome); },
+      downloadUpdate: () => {},
+    };
+  });
+  const p = await c.newPage();
+  p.on('pageerror', e => erros.push('app: ' + e.message));
+  await p.goto(URL_APP);
+  await p.waitForSelector('#tela-login:not([hidden])');
+  assert.equal(await p.locator('#btn-instalar').isHidden(), true, 'no app não oferece instalar');
+  await p.click('#trocar-entrada');
+  await p.fill('[name=email]', 'elias@exemplo.com'); await p.fill('[name=senha]', 'demo1234');
+  await p.click('#form-login button[type=submit]');
+  await p.waitForSelector('.numeros');
+  await p.click('#btn-imprimir');
+  await p.waitForFunction(() => window.__nativo.impressoes === 1);
+  await p.click('[data-aba=mais]');
+  const mais = await p.locator('#conteudo').innerText();
+  assert.ok(mais.includes('versão 1.0.105') && mais.includes('Procurar atualização do app'), 'versão do app em Mais');
+  await p.click('[data-acao=exportar-backup]');
+  await p.waitForFunction(() => window.__nativo.arquivos.some(n => n.startsWith('backup-culto-administrativo-')));
+  await p.screenshot({ path: SAIDA + '41-app-android-mais.png' });
+  await c.close();
+});
+
 await teste('nenhum erro de JavaScript', async () => { assert.deepEqual(erros, []); });
 
 await browser.close(); servidor.close();

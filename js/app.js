@@ -2,6 +2,7 @@ import { Store } from './store.js';
 import { criarBackendSupabase } from './backend-supabase.js';
 import { criarBackendDemo } from './backend-demo.js';
 import { montarDocumento, imprimir, dataPorExtenso } from './print.js';
+import { nativo, infoApp, corpoInstalar, instalarNoNavegador, procurarAtualizacao, baixarAtualizacao, salvarNoApp, LINK } from './nativo.js';
 import {
   SITUACOES, CARGOS, sigla, nomeComCargo, nomeLider, normalizar, limparNome, uuid, porId, congregacoesAtivas,
   departamentosAtivos, anosOrdenados, anoAnterior, alocacao, alocacaoDaPessoa, lideresDe, sugestoes, resumo,
@@ -47,6 +48,7 @@ const confirmar = (titulo, texto, ok = 'Confirmar', perigo = false) =>
   dialogo({ titulo, corpo: `<p>${h(texto)}</p>`, ok, perigo }).then(r => r !== null);
 
 function baixar(nome, conteudo, tipo = 'application/json') {
+  if (salvarNoApp(nome, tipo, conteudo)) return; // no app Android: salvar ou enviar pelo próprio celular
   const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
   const a = Object.assign(document.createElement('a'), { href: url, download: nome });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
@@ -57,6 +59,40 @@ const opcoesCargo = (atual = '') => `<option value="">— sem cargo —</option>
 const opcoesCongregacao = (atual = '') => `<option value="">— não informada —</option>${congregacoesAtivas(store.db).map(c =>
   `<option value="${c.id}" ${c.id === atual ? 'selected' : ''}>${h(c.nome)}</option>`).join('')}`;
 const tagCargo = p => p?.cargo ? `<span class="cargo">${h(p.cargo)}</span>` : '';
+
+// ======================================================== instalar no celular e atualizar o app
+async function copiarLink() {
+  try { await navigator.clipboard.writeText(LINK); toast('Link copiado. Cole no Safari.'); }
+  catch { prompt('Copie o link:', LINK); }
+}
+function abrirInstalar() {
+  dialogo({ titulo: '📲 Instalar no celular', corpo: `<div class="instalar">${corpoInstalar()}</div>`, ok: 'Fechar', cancelar: null,
+    aoAbrir: d => {
+      $('[data-copiar-link]', d)?.addEventListener('click', copiarLink);
+      $('[data-instalar-pc]', d)?.addEventListener('click', async () => { if (await instalarNoNavegador()) d.close(); });
+    } });
+}
+async function verificarAtualizacao(forcar = false) {
+  try {
+    const u = await procurarAtualizacao({ forcar });
+    if (u?.nova) toast('Saiu uma versão nova do aplicativo.', { tempo: 20000, acao: { rotulo: 'Atualizar', fn: () => baixarAtualizacao(u) } });
+    else if (forcar && u) toast(`O aplicativo já está na versão mais nova (${u.versao}.${u.codigo}).`);
+  } catch (e) { if (forcar) toast(e.message, { erro: true }); }
+}
+window.addEventListener('culto:apk', e => {
+  const m = { baixando: 'Baixando a atualização… acompanhe na barra de notificações.', instalar: 'Pronto: toque em Atualizar/Instalar na janela do Android.',
+    erro: 'Não foi possível baixar a atualização. Tente de novo com internet.' }[e.detail];
+  if (m) toast(m, { erro: e.detail === 'erro', tempo: 9000 });
+});
+function cartaoAplicativo() {
+  const info = nativo ? infoApp() : null;
+  return `<div class="cartao"><h3 class="subtitulo" style="margin-top:0">📲 Aplicativo</h3>
+    ${nativo ? `<p>Aplicativo Android, versão <b>${h(info?.versao || '?')}.${h(info?.codigo || '?')}</b>. As telas se atualizam sozinhas.</p>
+      <button class="btn" data-acao="app-atualizar">Procurar atualização do app</button>`
+    : `<p>Use no celular ou tablet como aplicativo: Android baixa o app; iPhone/iPad coloca o ícone na tela inicial.</p>
+      <button class="btn" data-acao="app-instalar">Instalar no celular</button>`}
+  </div>`;
+}
 
 // ======================================================== inicialização
 const CFG = window.CONFIG || {};
@@ -76,6 +112,9 @@ async function iniciar() {
     return;
   }
   if (CFG.demo) $('#login-modo').textContent = 'Modo demonstração: dados fictícios, senha demo1234.';
+  $('#btn-instalar').hidden = nativo || matchMedia('(display-mode: standalone)').matches;
+  if (location.hash === '#instalar') { history.replaceState(null, '', location.pathname); aba = 'resumo'; setTimeout(abrirInstalar, 300); }
+  if (nativo) setTimeout(() => verificarAtualizacao(), 4000);
   usuario = await backend.sessao();
   if (usuario) abrirSistema(); else mostrarLogin();
 }
@@ -109,6 +148,7 @@ $('#esqueci').addEventListener('click', async () => {
   try { await backend.recuperarSenha(email); $('#login-erro').textContent = 'Se o e-mail estiver cadastrado, você vai receber um link para criar nova senha.'; }
   catch (err) { $('#login-erro').textContent = err.message; }
 });
+$('#btn-instalar').addEventListener('click', abrirInstalar);
 $('#trocar-entrada').addEventListener('click', () => {
   const cod = $('#form-codigo').hidden;
   $('#form-codigo').hidden = !cod; $('#form-login').hidden = cod;
@@ -695,6 +735,8 @@ function reordenar(lista, tabela, id, delta) {
 
 // ======================================================== ações (botões)
 const ACOES = {
+  'app-instalar': () => abrirInstalar(),
+  'app-atualizar': () => verificarAtualizacao(true),
   fica: t => decidirFica(t.dataset.cong),
   vaga: t => decidirVaga(t.dataset.cong),
   limpar: t => decidirVaga(t.dataset.cong),
@@ -956,6 +998,8 @@ function telaMais() {
       <div id="area-backups" style="margin-top:.6rem">${telaBackups()}</div>
     </div>
 
+    ${cartaoAplicativo()}
+
     <div class="cartao"><h3 class="subtitulo" style="margin-top:0">👤 Conta</h3>
       <p>Conectado como <b>${h(usuario?.email)}</b>${backend.nome === 'demonstração' ? ' (modo demonstração)' : ''}</p>
       <div class="grupo-btn"><button class="btn" data-acao="trocar-senha">Trocar senha</button><button class="btn btn-perigo" data-acao="sair">Sair</button></div>
@@ -978,6 +1022,7 @@ function cartaoImprimir() {
 function telaMaisLeitura() {
   return `<h2 class="titulo">Mais</h2>
   ${cartaoImprimir()}
+  ${cartaoAplicativo()}
   <div class="cartao"><h3 class="subtitulo" style="margin-top:0">👤 Acesso de leitura</h3>
     <p>Você está acompanhando como <b>${h(usuario?.nome || 'pastor')}</b>. As alterações feitas pelo editor aparecem sozinhas nesta tela.</p>
     <button class="btn btn-perigo" data-acao="sair">Sair deste aparelho</button>
