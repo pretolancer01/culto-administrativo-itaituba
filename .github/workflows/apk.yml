@@ -37,10 +37,16 @@ jobs:
         if: env.CHAVE != ''
         run: |
           umask 077
-          printf '%s\n' "$CHAVE" > "$RUNNER_TEMP/chave.pem"
+          # tira espaços e quebras de linha do Windows que podem vir ao colar o segredo
+          printf '%s\n' "$CHAVE" | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | sed '/^$/d' > "$RUNNER_TEMP/chave.pem"
+          # diagnóstico sem revelar a chave: formato e impressão digital da parte PÚBLICA
+          echo "Linhas no segredo: $(wc -l < "$RUNNER_TEMP/chave.pem") · primeira: $(head -1 "$RUNNER_TEMP/chave.pem" | grep -o '^-----BEGIN [A-Z ]*-----' || echo '(não começa com -----BEGIN)')"
+          PUB_CHAVE=$(openssl pkey -in "$RUNNER_TEMP/chave.pem" -pubout -outform DER 2>/dev/null | sha256sum | cut -c1-16)
+          PUB_CERT=$(openssl x509 -in assinatura/certificado-culto.pem -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum | cut -c1-16)
+          echo "Digital pública do segredo: $PUB_CHAVE · do certificado: $PUB_CERT"
           # confere se a chave é a mesma do certificado público do repositório
-          [ "$(openssl pkey -in "$RUNNER_TEMP/chave.pem" -pubout)" = "$(openssl x509 -in assinatura/certificado-culto.pem -pubkey -noout)" ] \
-            || { echo "::error::O segredo CULTO_CHAVE_PEM não corresponde a assinatura/certificado-culto.pem."; exit 1; }
+          [ "$PUB_CHAVE" = "$PUB_CERT" ] \
+            || { echo "::error::Segredo CULTO_CHAVE_PEM não combina com o certificado (segredo $PUB_CHAVE, certificado $PUB_CERT; e3b0c442… = não é uma chave válida)."; exit 1; }
           SENHA=$(openssl rand -hex 16); echo "::add-mask::$SENHA"
           openssl pkcs12 -export -inkey "$RUNNER_TEMP/chave.pem" -in assinatura/certificado-culto.pem \
             -name culto -passout "pass:$SENHA" -out "$RUNNER_TEMP/culto.p12"
