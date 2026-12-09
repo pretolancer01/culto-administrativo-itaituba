@@ -1,0 +1,15 @@
+{
+  "name": "culto-administrativo",
+  "private": true,
+  "type": "module",
+  "description": "Sistema do culto administrativo anual (dirigentes de congregações e departamentos)",
+  "scripts": {
+    "test": "node tests/sql.test.mjs && node tests/logic.test.mjs",
+    "test:ui": "node tests/ui.test.mjs",
+    "demo": "node tests/servidor.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "playwright": "^1.65.2"
+  }
+}

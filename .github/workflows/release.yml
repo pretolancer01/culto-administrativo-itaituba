@@ -1,0 +1,33 @@
+# Cria uma versão (release) com o pacote do sistema.
+# Uso: Actions > "Publicar versão" > Run workflow, informando o número (ex.: v1.0.0).
+name: Publicar versão
+
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Número da versão (ex.: v1.0.0)"
+        required: true
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Empacotar (sem chaves e sem dados)
+        run: |
+          mkdir pacote
+          cp -r index.html sw.js manifest.webmanifest icone.svg config.example.js css js vendor supabase README.md pacote/
+          cd pacote && zip -r ../culto-administrativo.zip . && cd ..
+      - name: Criar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSAO: ${{ inputs.versao || github.ref_name }}
+        run: |
+          gh release create "$VERSAO" culto-administrativo.zip \
+            --target "${GITHUB_SHA}" --title "Culto Administrativo $VERSAO" --generate-notes

@@ -1,0 +1,61 @@
+/* Documento de leitura no púlpito e folha em branco.
+   Visível apenas na impressão (Ctrl+P / Salvar como PDF). */
+@page { size: A4; margin: 16mm 16mm 18mm; }
+
+@media print {
+  html, body { background: #fff !important; }
+  body > *:not(#impressao) { display: none !important; }
+  #impressao { display: block !important; }
+}
+
+.documento {
+  font-family: Georgia, "Times New Roman", "Liberation Serif", serif;
+  color: #111;
+  font-size: 15pt;
+  line-height: 1.35;
+}
+
+/* Timbrado */
+.timbre { display: flex; align-items: center; gap: 14px; padding-bottom: 8px; border-bottom: 2.5px solid #1d3557; }
+.timbre-logo { height: 70px; width: auto; max-width: 120px; object-fit: contain; }
+.timbre-texto { flex: 1; text-align: center; }
+.timbre-logo + .timbre-texto { padding-right: 70px; } /* mantém o nome centralizado */
+.timbre-igreja { font-size: 17pt; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #1d3557; }
+.timbre-sub { font-size: 11pt; font-style: italic; color: #333; }
+.timbre-cidade { font-size: 10.5pt; color: #444; margin-top: 2px; }
+.timbre::after { content: ""; }
+.doc-titulo { text-align: center; margin: 14px 0 10px; }
+.doc-titulo h1 { font-size: 24pt; margin: 0; letter-spacing: .08em; text-transform: uppercase; color: #1d3557; font-weight: 700; }
+.doc-titulo p { margin: 2px 0 0; font-size: 13pt; color: #333; }
+
+/* Seções */
+.secao { margin-top: 14px; }
+.secao h2 { font-size: 15pt; text-transform: uppercase; letter-spacing: .06em; color: #fff; background: #1d3557;
+  padding: 4px 10px; margin: 0 0 8px; border-radius: 3px; break-after: avoid; page-break-after: avoid;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.grupo h3 { font-size: 13pt; color: #8a6420; margin: 10px 0 4px; border-bottom: 1px solid #d9c9a3; break-after: avoid; page-break-after: avoid; }
+
+/* Linha: número · congregação (negrito) ........ dirigente */
+.item { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; break-inside: avoid; page-break-inside: avoid; }
+.item-num { min-width: 1.8em; text-align: right; color: #555; font-variant-numeric: tabular-nums; }
+.item-rotulo { font-weight: 700; }
+.item-pontos { flex: 1; border-bottom: 2px dotted #888; transform: translateY(-4px); min-width: 20px; }
+.item-valor { text-align: right; max-width: 55%; display: flex; flex-direction: column; }
+.a-definir { color: #999; }
+.secao:not(:first-of-type) .item-rotulo { font-weight: 700; }
+
+/* Folha em branco: linha livre até a margem para escrever à mão */
+.documento-branco { font-size: 12.5pt; }
+.documento-branco .item { padding: 9px 0 2px; }
+.documento-branco .item-pontos { border-bottom: 1px solid #777; transform: none; position: relative; height: 1.3em; }
+.documento-branco .item-pontos small { position: absolute; right: 0; top: -.85em; font-size: 7.5pt; color: #999; font-family: system-ui, sans-serif; }
+
+/* Assinatura e rodapé */
+.assinatura { margin: 46px auto 0; width: 60%; text-align: center; break-inside: avoid; page-break-inside: avoid; }
+.assinatura-linha { border-bottom: 1.5px solid #111; height: 40px; }
+.assinatura-nome { font-weight: 700; margin-top: 4px; }
+.assinatura-cargo { font-size: 12pt; color: #333; }
+.doc-rodape { margin-top: 24px; text-align: center; font-family: system-ui, sans-serif; font-size: 8pt; color: #888; }
+
+/* Pré-visualização na tela (histórico por ano) */
+.previa { background: #fff; padding: 18mm 16mm; box-shadow: var(--sombra, 0 2px 8px rgba(0,0,0,.1)); max-width: 210mm; margin: 0 auto; }

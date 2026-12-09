@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#1d3557">
+  <title>Culto Administrativo</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icone.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/print.css">
+</head>
+<body>
+  <noscript>Este sistema precisa de JavaScript ativado.</noscript>
+
+  <!-- Tela de login -->
+  <section id="tela-login" class="login" hidden>
+    <form id="form-login" class="login-caixa" autocomplete="on">
+      <img src="icone.svg" alt="" class="login-icone">
+      <h1>Culto Administrativo</h1>
+      <p class="login-sub">Acesso restrito a usuários autorizados.</p>
+      <label>E-mail <input type="email" name="email" required autocomplete="username"></label>
+      <label>Senha <input type="password" name="senha" required autocomplete="current-password"></label>
+      <button type="submit" class="btn btn-primario btn-grande">Entrar</button>
+      <button type="button" id="esqueci" class="btn-link">Esqueci minha senha</button>
+      <p id="login-erro" class="erro" role="alert"></p>
+      <p id="login-modo" class="login-modo"></p>
+    </form>
+  </section>
+
+  <!-- Sistema -->
+  <div id="tela-app" hidden>
+    <header class="topo">
+      <div class="topo-titulo">
+        <strong>Culto Administrativo</strong>
+        <select id="seletor-ano" aria-label="Ano"></select>
+      </div>
+      <div class="topo-acoes">
+        <span id="status" class="status" title="Situação da sincronização"></span>
+        <button id="btn-imprimir" class="btn btn-claro" title="Imprimir documento final (Ctrl+P)">🖨️<span class="so-desktop"> Imprimir</span></button>
+      </div>
+    </header>
+    <div id="aviso-ano" class="aviso-ano" hidden></div>
+    <nav class="abas" id="abas">
+      <button data-aba="resumo"><span class="aba-ic">📊</span>Resumo</button>
+      <button data-aba="congregacoes"><span class="aba-ic">⛪</span>Congregações</button>
+      <button data-aba="standby"><span class="aba-ic">⏸️</span>Stand-by</button>
+      <button data-aba="departamentos"><span class="aba-ic">👥</span>Departamentos</button>
+      <button data-aba="mais"><span class="aba-ic">⚙️</span>Mais</button>
+    </nav>
+    <main id="conteudo" class="conteudo"></main>
+  </div>
+
+  <div id="impressao" class="impressao" aria-hidden="true"></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <dialog id="dialogo" class="dialogo"></dialog>
+
+  <script src="vendor/supabase.js"></script>
+  <script src="config.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
