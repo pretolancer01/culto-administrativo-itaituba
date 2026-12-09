@@ -3,8 +3,9 @@
 Sistema online para organizar o culto administrativo anual: dirigentes das 54 congregações, departamentos gerais e departamentos locais do Templo Central, com histórico de cada ano.
 
 - **Endereço do sistema:** https://pretolancer01.github.io/culto-administrativo-itaituba/
-- **Acesso:** somente com login (e-mail e senha) de usuários autorizados.
-- **Funciona no computador e no celular**, sincronizado: o que for alterado em um aparelho aparece no outro em segundos.
+- **Quem altera:** somente o editor (Elias), com e-mail e senha.
+- **Quem só acompanha:** os pastores convidados, cada um com um **código de acesso** (sem senha, sem cadastro). Eles veem tudo ao vivo, mas não conseguem alterar nada. O código pode ser cancelado a qualquer momento. Os obreiros não têm acesso.
+- **Feito para tablet e celular** (cada um com layout próprio) e também funciona no computador, sincronizado: o que o editor altera aparece nos outros aparelhos em segundos.
 - **Internet oscilando?** As alterações ficam guardadas no aparelho e são enviadas sozinhas quando a conexão volta (o indicador no topo mostra "⚠ Sem internet · N pendentes" e depois "● Sincronizado").
 
 > **Privacidade:** este repositório contém **apenas o código**. Nenhum nome de dirigente, decisão da reunião, senha ou chave fica aqui. Os dados ficam no banco Supabase, protegido por login e por regras de acesso no próprio banco (quem não está na lista de autorizados não vê nada, nem mesmo com o link).
@@ -64,38 +65,45 @@ A chave `anon`/`publishable` do Supabase é feita para ficar no navegador: sozin
    ```
    (a área é opcional; também dá para colar direto do Excel ou escolher um arquivo `.csv`). A ordem das linhas é a ordem de leitura.
 3. Informe o ano dos dirigentes atuais (ex.: 2026), o ano do próximo culto (2027) e a data (02/01/2027). O sistema guarda a lista atual como histórico e já abre o novo ano partindo dela.
-4. Em **Mais → Timbrado e assinatura**, coloque o nome oficial da igreja e envie a logo.
+4. Em **Mais → Cabeçalho e assinatura**, confira o nome da igreja e o pastor presidente. A logo da igreja já vem no sistema (pode ser trocada ali).
 
-## Uso na reunião
+## Acessos dos pastores (somente leitura)
+1. Entre como editor → **Mais → Acessos dos pastores → ＋ Novo acesso** → digite o nome (ex.: *Pr. João*).
+2. O sistema mostra um código como `K7MP-3QXA`. Envie ao pastor com o endereço do sistema.
+3. O pastor abre o endereço, digita o código e entra. O aparelho fica conectado e atualiza sozinho (a cada poucos segundos) enquanto houver internet.
+4. **Cancelar** tira o acesso na hora (a tela dele volta para a entrada). **Reativar** devolve o mesmo código. **🗑** apaga.
+5. Segurança: o código não dá acesso às tabelas; ele só permite chamar a função de leitura `leitura_dados`, que devolve os dados do sistema (sem histórico, sem backups, sem a lista de acessos). Depois de 10 códigos errados em 15 minutos, a entrada é bloqueada temporariamente.
 
-**No computador:** aba **Congregações** → clique no nome do dirigente, digite e escolha na lista (setas ↑↓ + Enter). Depois de confirmar, o cursor pula para a próxima congregação.
+## Uso na reunião (modelo Fica / Vaga)
 
-**No celular:** as abas ficam embaixo. Toque no campo, digite e toque no nome sugerido. Dica: no navegador, use "Adicionar à tela inicial" para abrir como aplicativo.
+Ao abrir o ano novo, **todas as congregações começam "Aguardando decisão"**. Cada cartão mostra, à esquerda, o dirigente do ano anterior (com a sigla do cargo: Pr., Ev., Pb., Dc., Aux.) e, à direita, a decisão do ano novo:
 
-Regras automáticas:
-- Escolher alguém que já está em outra congregação **tira ele de lá** (ela fica vazia).
-- Nome que não existe vira **novo dirigente** (aparece com a etiqueta NOVO).
-- Quem estava na congregação vai para o **stand-by** (continua cadastrado).
-- **✕** limpa a congregação e devolve o dirigente ao stand-by.
-- Sair do campo sem Enter/sem escolher **não grava nada** (evita nome pela metade).
-- Toda troca mostra um aviso com **Desfazer**.
-- Situação de cada congregação: *A definir, Permanece, Remanejado, Novo dirigente, Aguardando ligação, Confirmado*. O botão **✓ Permanece** aparece quando o dirigente é o mesmo do ano anterior.
+- **Fica** (verde): o mesmo dirigente continua.
+- **Vaga** (amarelo): a congregação aguarda novo dirigente e o antigo volta para os disponíveis. Aparece o campo para escolher: digite parte do nome (sem precisar de acento) e escolha na lista. A lista mostra o cargo e se a pessoa ainda "aguarda decisão" na congregação dela.
+- **Novo** / **Remanejado** (azul): nome que não existia é cadastrado como novo obreiro. Quem veio de outra congregação aparece como remanejado.
+- Escolher alguém cuja congregação ainda aguardava decisão **deixa aquela congregação vaga** automaticamente.
+- **✕** tira o nome escolhido (a congregação volta a ficar vaga).
+- Sair do campo sem escolher na lista **não grava nada**.
+- Toda ação mostra um aviso com **Desfazer** (desfaz tudo o que aquela ação mudou, inclusive a outra congregação que ficou vaga).
+- **Áreas:** as congregações aparecem **uma área por vez**, com as áreas em abas lado a lado (Área 01, Área 02…). Toque na área ou arraste a lista para o lado. A busca procura em todas as áreas.
 
-**Stand-by:** mostra quem ficou de fora (era dirigente no ano anterior) e a lista de espera. Cadastre ali os obreiros observados pelo pastor presidente sem alocar em congregação. "Colocar em…" aloca direto. ✎ corrige o nome.
+**Telas:** no **celular** o menu fica embaixo e os cartões em uma coluna. No **tablet em pé** o menu fica em cima e cada cartão mostra "antes" e "depois" lado a lado. No **tablet deitado** e no **computador** o menu fica na lateral e as congregações em duas colunas. Dica: no navegador, use "Adicionar à tela inicial" para abrir como aplicativo.
 
-**Departamentos:** só o nome do líder; "＋ Adicionar líder" para mais de um. **✎ Editar departamentos** para adicionar, renomear, reordenar, remover ou marcar como pendente (ex.: Conselho Fiscal). Vice-presidentes também ficam aqui e podem ser adicionados ou removidos.
+**Obreiros:** o banco de obreiros com cargo, nome completo e congregação onde congrega. Busque pelo nome, filtre por cargo (Pastor, Evangelista, Presbítero, Diácono, Auxiliar) e por situação (disponíveis, aguardando decisão, dirigentes, líderes). **✎** corrige nome, cargo e congregação. **Colocar em…** escolhe a congregação direto. **＋ Cadastrar obreiro** adiciona alguém novo.
 
-**Resumo:** quantas congregações têm dirigente, vazias, stand-by, novos, aguardando ligação e alerta se o mesmo nome aparecer em dois lugares (o banco também impede isso).
+**Departamentos:** em três blocos, **Diretoria Geral**, **Departamentos Gerais** e **Templo Central**. Ao digitar o líder, a lista sugere os obreiros cadastrados (o cargo sai no documento). Também aceita nomes livres (ex.: irmãs que lideram departamentos). "＋ Adicionar líder" para mais de um. **✎ Editar departamentos** para adicionar, renomear, reordenar, remover ou marcar como pendente.
+
+**Resumo:** quantas aguardam decisão, quantas ficam, vagas, novos e remanejados, quem saiu, e alerta se o mesmo nome aparecer em dois lugares (o banco também impede isso).
 
 ## Impressão e PDF
-- **Ctrl+P** ou o botão 🖨️ imprime o **documento final** para o púlpito: timbrado com logo, título, data, congregações numeradas em negrito com linha pontilhada até o dirigente, depois departamentos gerais e departamentos locais do Templo Central, assinatura do pastor presidente e data/hora da geração.
-- **Mais → Folha em branco**: os mesmos nomes de congregações e departamentos com linha livre para escrever à mão (opcional: dirigente atual em letra pequena).
+- **Ctrl+P** ou o botão 🖨️ imprime o **documento final** para o púlpito: timbrado dourado com a logo (sem endereço), título, data, Diretoria Geral, congregações numeradas com linha pontilhada até o dirigente (com a sigla do cargo), departamentos gerais e do Templo Central, assinatura do pastor presidente e data/hora da geração.
+- **Mais → Folha em branco**: os mesmos nomes de congregações e departamentos com linha livre para escrever à mão (opcional: o dirigente do ano anterior em letra pequena, como "atual").
 - **PDF:** na janela de impressão escolha **"Salvar como PDF"**.
 - Se as congregações tiverem **área** preenchida, o documento sai agrupado por área; senão, lista única na ordem cadastrada.
 
 ## Fechar o ano e começar o próximo
 - **Mais → Ano → Fechar este ano**: guarda a lista final no histórico (consultável e imprimível em "Histórico por ano"). Pode ser reaberto se precisar.
-- **Começar novo ano**: cria o próximo ano já com os dirigentes do ano anterior, todos como "A definir", para só fazer as trocas na reunião.
+- **Começar novo ano**: cria o próximo ano com todas as congregações "Aguardando decisão", mostrando o dirigente do ano anterior ao lado de cada uma. Os líderes de departamento são copiados do ano anterior.
 
 ## Backup e recuperação
 - **Automático:** a cada hora (quando houve alteração), ao abrir e ao fechar o ano. Ficam 90 dias; os manuais ficam para sempre.
@@ -109,15 +117,21 @@ Toda alteração enviada para a branch `main` é testada (**Actions → Testes**
 Para testar no próprio computador com dados fictícios:
 ```bash
 npm install
-npm test            # testes do banco (PostgreSQL embutido) e das regras
+npm test            # testes do banco (PostgreSQL embutido), das regras e do acesso por código
 npm run test:ui     # testes da tela num navegador real (gera capturas e PDFs em test-results/)
-npm run demo        # abre http://localhost:8080 — senha demo1234
+npm run demo        # abre http://localhost:8080 — editor: qualquer e-mail, senha demo1234
 ```
+No Windows, se o Playwright não tiver navegador próprio, use o Chrome instalado:
+```powershell
+$env:CHROME = "C:\Program Files\Google\Chrome\Application\chrome.exe"; npm run test:ui
+```
+Os testes de tela tiram capturas no celular, no tablet (em pé e deitado) e no computador.
 
 ## Estrutura
 ```
 index.html, css/, js/         tela do sistema
-js/logic.js                   regras (dirigentes, stand-by, resumo)
+js/logic.js                   regras (Fica/Vaga, obreiros, resumo, cargos)
+img/                          logo e ícones
 js/store.js                   sincronização e fila offline
 js/print.js, css/print.css    documento final e folha em branco
 supabase/schema.sql           banco: tabelas, regras, segurança, auditoria, backups
@@ -126,6 +140,4 @@ tests/                        testes automáticos
 ```
 
 ## Pendências a confirmar
-- Nome oficial completo da igreja e logo (preencher em **Mais → Timbrado**).
-- Composição do Conselho Fiscal (marcado como pendente em Departamentos).
-- Definição na reunião sobre áreas e vice-presidentes (ambos editáveis).
+- Composição de departamentos sem líder definido (aparecem como "a definir").

@@ -22,7 +22,7 @@ jobs:
       - name: Empacotar (sem chaves e sem dados)
         run: |
           mkdir pacote
-          cp -r index.html sw.js manifest.webmanifest icone.svg config.example.js css js vendor supabase README.md pacote/
+          cp -r index.html sw.js manifest.webmanifest img config.example.js css js vendor supabase README.md pacote/
           cd pacote && zip -r ../culto-administrativo.zip . && cd ..
       - name: Criar release
         env:

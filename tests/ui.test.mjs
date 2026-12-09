@@ -1,12 +1,14 @@
 // Teste de ponta a ponta da tela (modo demonstração, navegador real).
 // Uso: npm run test:ui   (gera capturas e PDFs em test-results/)
+// No Windows, aponte para o Chrome instalado: set CHROME=C:\Program Files\Google\Chrome\Application\chrome.exe
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { iniciarServidor } from './servidor.mjs';
 
 const PORTA = 8199, URL_APP = `http://localhost:${PORTA}/`;
-const SAIDA = new URL('../test-results/', import.meta.url).pathname;
+const SAIDA = fileURLToPath(new URL('../test-results/', import.meta.url));
 mkdirSync(SAIDA, { recursive: true });
 const servidor = await iniciarServidor(PORTA);
 const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
@@ -16,202 +18,319 @@ async function teste(nome, fn) {
   catch (e) { falhas++; console.log('  FALHOU  ' + nome + '\n        ' + e.message.split('\n')[0]); }
 }
 
-const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, locale: 'pt-BR' });
+const CELULAR = { width: 390, height: 844 };
+const TABLET_EM_PE = { width: 820, height: 1180 };
+const TABLET_DEITADO = { width: 1180, height: 820 };
+const COMPUTADOR = { width: 1440, height: 900 };
+
+const ctx = await browser.newContext({ viewport: CELULAR, deviceScaleFactor: 2, locale: 'pt-BR', hasTouch: true });
 await ctx.addInitScript(() => { window.print = () => { window.__impresso = (window.__impresso || 0) + 1; }; });
 const pc = await ctx.newPage();
 const erros = [];
 pc.on('pageerror', e => erros.push(e.message));
 const card = (p, nome) => p.locator('.cong', { has: p.locator('.cong-nome', { hasText: new RegExp('^' + nome + '$') }) });
-const valor = (p, nome) => card(p, nome).locator('.in-dirigente').inputValue();
-const ultimoToast = p => p.locator('.toast').last().innerText();
+const destino = async (p, nome) => { await p.waitForTimeout(120); return card(p, nome).locator('.cong-novo-ano').innerText(); };
+const verArea = async (p, area) => { await p.click(`[data-area="${area}"]`); await p.waitForTimeout(120); };
+const temToast = (p, trecho) => p.waitForFunction(t => [...document.querySelectorAll('.toast')].some(x => x.textContent.includes(t)), trecho);
+const escolherNaVaga = async (p, cong, texto, novo = false) => {
+  const inp = card(p, cong).locator('.in-dirigente');
+  await inp.click(); await inp.fill(texto);
+  await p.waitForSelector(novo ? '.ac-lista li.novo' : '.ac-lista li');
+  if (novo) await p.locator('.ac-lista li.novo').click(); else await p.keyboard.press('Enter');
+  await p.waitForTimeout(250);
+};
 
 console.log('Testes da tela (navegador)');
 await pc.goto(URL_APP);
 
-await teste('sem login não aparece nenhum dado (tela de login)', async () => {
+await teste('sem entrar não aparece nenhum dado; a entrada pede o código', async () => {
   await pc.waitForSelector('#tela-login:not([hidden])');
   assert.equal(await pc.locator('#tela-app').isHidden(), true);
-  assert.equal(await pc.locator('.cong').count(), 0);
+  assert.equal(await pc.locator('#form-codigo').isVisible(), true);
+  assert.equal(await pc.locator('.login-logo').isVisible(), true);
+  await pc.screenshot({ path: SAIDA + '00-entrada-celular.png' });
 });
 
-await teste('senha errada é recusada', async () => {
+await teste('código inválido é recusado', async () => {
+  await pc.fill('[name=codigo]', 'AAAA-BBBB');
+  await pc.click('#form-codigo button[type=submit]');
+  await pc.waitForFunction(() => document.querySelector('#login-erro').textContent.includes('inválido'));
+});
+
+await teste('editor: senha errada é recusada, a certa entra', async () => {
+  await pc.click('#trocar-entrada');
   await pc.fill('[name=email]', 'elias@exemplo.com');
   await pc.fill('[name=senha]', 'errada');
-  await pc.click('button[type=submit]');
+  await pc.click('#form-login button[type=submit]');
   await pc.waitForFunction(() => document.querySelector('#login-erro').textContent.includes('incorretos'));
-});
-
-await teste('login correto abre o sistema', async () => {
   await pc.fill('[name=senha]', 'demo1234');
-  await pc.click('button[type=submit]');
+  await pc.click('#form-login button[type=submit]');
   await pc.waitForSelector('#tela-app:not([hidden]) .numeros');
   await pc.waitForSelector('#status.online');
-  await pc.screenshot({ path: SAIDA + '01-resumo-celular.png', fullPage: true });
+  const txt = await pc.locator('.n-aguardando b').innerText();
+  assert.equal(txt, '12', 'ano novo começa com tudo aguardando decisão');
 });
 
 await pc.click('[data-aba=congregacoes]');
 await pc.waitForSelector('.cong');
 
-await teste('autocomplete sugere dirigentes cadastrados (sem acento)', async () => {
-  const inp = card(pc, 'Congregação Bela Vista').locator('.in-dirigente');
+await teste('FICA: o dirigente continua (verde) e dá para desfazer', async () => {
+  await card(pc, 'Congregação Bela Vista').locator('[data-acao=fica]').click();
+  await temToast(pc, 'Antônio Pereira fica em Congregação Bela Vista');
+  const d = await destino(pc, 'Congregação Bela Vista');
+  assert.ok(d.includes('Pb. Antônio Pereira'), d);
+  assert.equal(await card(pc, 'Congregação Bela Vista').getAttribute('class').then(c => c.includes('s-permanece')), true);
+  await pc.locator('.toast', { hasText: 'fica em Congregação Bela Vista' }).locator('button').click();
+  await temToast(pc, 'Alteração desfeita');
+  await pc.waitForTimeout(200);
+  assert.ok((await destino(pc, 'Congregação Bela Vista')).includes('Aguardando decisão'));
+  await card(pc, 'Congregação Bela Vista').locator('[data-acao=fica]').click();
+  await pc.waitForTimeout(200);
+});
+
+await teste('VAGA: aparece o campo para escolher o novo dirigente (amarelo)', async () => {
+  await card(pc, 'Congregação Boa Esperança').locator('[data-acao=vaga]').click();
+  await temToast(pc, 'Congregação Boa Esperança ficou vaga');
+  await card(pc, 'Congregação Boa Esperança').locator('.in-dirigente').waitFor({ timeout: 3000 });
+});
+
+await teste('autocomplete: busca sem acento, mostra cargo e onde aguarda decisão', async () => {
+  const inp = card(pc, 'Congregação Boa Esperança').locator('.in-dirigente');
   await inp.click(); await inp.fill('jonas');
   await pc.waitForSelector('.ac-lista li');
   const itens = await pc.locator('.ac-lista li').allInnerTexts();
-  assert.ok(itens[0].includes('Jonas Barbosa'), itens.join(' | '));
-  assert.ok(itens[0].includes('em Congregação'), 'mostra onde ele está');
-  assert.ok(itens.at(-1).includes('Novo dirigente'), 'oferece cadastrar novo');
-  await pc.screenshot({ path: SAIDA + '02-autocomplete.png' });
+  assert.ok(itens[0].includes('Pb. Jonas Barbosa'), itens.join(' | '));
+  assert.ok(itens[0].includes('aguarda decisão em Congregação Maranata'), itens[0]);
+  assert.ok(!itens.some(i => i.includes('Antônio Pereira')), 'quem já é dirigente não aparece');
+  await pc.screenshot({ path: SAIDA + '02-autocomplete-celular.png' });
 });
 
-let origem;
-await teste('mover dirigente: sai da anterior (fica vazia) e o antigo vai para o stand-by', async () => {
-  origem = (await pc.locator('.ac-lista li').first().innerText()).split('em ')[1].trim();
+await teste('escolher quem aguardava decisão: vai remanejado e a congregação dele fica vaga', async () => {
   await pc.keyboard.press('Enter');
-  await pc.waitForSelector('.toast');
-  const t = await ultimoToast(pc);
-  assert.ok(t.includes('Jonas Barbosa → Congregação Bela Vista'), t);
-  assert.ok(t.includes(`saiu de ${origem}`), t);
-  assert.ok(t.includes('Antônio Pereira foi para o stand-by'), t);
+  await temToast(pc, 'Congregação Maranata ficou vaga');
   await pc.waitForTimeout(200);
-  assert.equal(await valor(pc, 'Congregação Bela Vista'), 'Jonas Barbosa');
-  assert.equal(await valor(pc, origem), '');
-  assert.equal(await card(pc, 'Congregação Bela Vista').locator('select').inputValue(), 'remanejado');
+  assert.ok((await destino(pc, 'Congregação Boa Esperança')).includes('Remanejado de Congregação Maranata'));
+  await verArea(pc, 'Área 02');
+  assert.ok((await destino(pc, 'Congregação Maranata')).includes('Vago'));
 });
 
-await teste('nome não cadastrado entra como NOVO dirigente', async () => {
-  const inp = card(pc, origem).locator('.in-dirigente');
-  await inp.click(); await inp.fill('Zacarias Teixeira');
-  await pc.waitForSelector('.ac-lista li.novo');
-  await pc.keyboard.press('Enter');
-  await pc.waitForFunction(() => [...document.querySelectorAll('.toast')].some(t => t.textContent.includes('NOVO')));
-  await pc.waitForTimeout(200);
-  assert.equal(await valor(pc, origem), 'Zacarias Teixeira');
-  assert.equal(await card(pc, origem).locator('.tag-novo').count(), 1);
+await teste('nome que não existe entra como NOVO (azul)', async () => {
+  await escolherNaVaga(pc, 'Congregação Maranata', 'Zacarias Teixeira', true);
+  await temToast(pc, 'cadastrado como NOVO');
+  assert.ok((await destino(pc, 'Congregação Maranata')).includes('Novo dirigente'));
+  assert.ok((await destino(pc, 'Congregação Maranata')).includes('Zacarias Teixeira'));
 });
 
-await teste('situação: marcar "aguardando ligação"', async () => {
-  await card(pc, origem).locator('select').selectOption('aguardando_ligacao');
+await teste('✕ tira o nome e a congregação volta a ficar vaga', async () => {
+  await card(pc, 'Congregação Maranata').locator('[data-acao=limpar]').click();
+  await temToast(pc, 'Zacarias Teixeira voltou para os disponíveis');
   await pc.waitForTimeout(200);
-  assert.equal(await card(pc, origem).locator('select').inputValue(), 'aguardando_ligacao');
-});
-
-await teste('botão limpar devolve o dirigente ao stand-by', async () => {
-  await card(pc, 'Congregação Betel').locator('[data-acao=limpar]').click();
-  await pc.waitForFunction(() => [...document.querySelectorAll('.toast')].some(t => t.textContent.includes('voltou para o stand-by')));
-  await pc.waitForTimeout(200);
-  assert.equal(await valor(pc, 'Congregação Betel'), '');
+  assert.equal(await card(pc, 'Congregação Maranata').locator('.in-dirigente').count(), 1);
 });
 
 await teste('sair do campo sem confirmar não grava nada', async () => {
-  const inp = card(pc, 'Congregação Shalom').locator('.in-dirigente');
+  const inp = card(pc, 'Congregação Maranata').locator('.in-dirigente');
   await inp.click(); await inp.fill('Nome pela metade');
   await pc.locator('h2.titulo').click();
-  await pc.waitForTimeout(300);
-  assert.equal(await valor(pc, 'Congregação Shalom'), '');
+  await pc.waitForTimeout(400);
+  assert.ok((await destino(pc, 'Congregação Maranata')).includes('Vago'));
   await pc.screenshot({ path: SAIDA + '03-congregacoes-celular.png', fullPage: true });
 });
 
-await teste('resumo mostra quem ficou de fora e os novos', async () => {
+await teste('resumo: números de fica, vagas, novos e quem saiu', async () => {
   await pc.click('[data-aba=resumo]');
+  assert.equal(await pc.locator('.n-fica b').innerText(), '1');
+  assert.equal(await pc.locator('.n-vago b').innerText(), '1');
+  assert.equal(await pc.locator('.n-novo b').innerText(), '1');
   const txt = await pc.locator('#conteudo').innerText();
-  assert.ok(/Ficaram de fora[^\n]*· 2/.test(txt), 'dois de fora');
-  assert.ok(txt.includes('Antônio Pereira') && txt.includes('Gilson Prado'));
-  assert.ok(/Novos dirigentes · 1/.test(txt) && txt.includes('Zacarias Teixeira'));
+  assert.ok(/Saíram[^\n]*· 1/.test(txt) && txt.includes('Benedito Alves'), 'Benedito saiu da Boa Esperança');
   assert.ok(!txt.includes('Atenção: o mesmo nome'));
+  await pc.screenshot({ path: SAIDA + '01-resumo-celular.png', fullPage: true });
 });
 
-await teste('stand-by: cadastrar na lista de espera e alocar', async () => {
-  await pc.click('[data-aba=standby]');
-  await pc.fill('#form-espera [name=nome]', 'Rubens Cardoso');
-  await pc.click('#form-espera button');
-  await pc.waitForSelector('text=Rubens Cardoso');
-  await pc.locator('li', { hasText: 'Rubens Cardoso' }).locator('[data-acao=alocar]').click();
-  await pc.fill('#busca-cong', 'shalom');
+await teste('obreiros: filtrar por cargo, cadastrar e colocar numa vaga', async () => {
+  await pc.click('[data-aba=obreiros]');
+  await pc.click('[data-cargo-chip="Diácono"]');
+  const nomes = await pc.locator('.obreiro b').allInnerTexts();
+  assert.ok(nomes.length && nomes.every(n => ['Davi Nunes', 'Hélio Matos', 'Marcos Viana'].includes(n)), nomes.join(','));
+  await pc.click('[data-cargo-chip=""]');
+  await pc.click('details.cartao summary');
+  await pc.fill('#form-obreiro [name=nome]', 'Rubens Cardoso');
+  await pc.selectOption('#form-obreiro [name=cargo]', 'Presbítero');
+  await pc.click('#form-obreiro button');
+  await temToast(pc, 'Rubens Cardoso cadastrado');
+  await pc.fill('#busca-obreiro', 'rubens');
+  await pc.waitForTimeout(200);
+  await pc.locator('.obreiro', { hasText: 'Rubens Cardoso' }).locator('[data-acao=alocar]').click();
+  await pc.fill('#busca-cong', 'maranata');
   await pc.click('[data-escolha]:visible');
   await pc.waitForTimeout(300);
-  await pc.click('[data-aba=congregacoes]');
-  assert.equal(await valor(pc, 'Congregação Shalom'), 'Rubens Cardoso');
+  assert.ok((await pc.locator('.obreiro', { hasText: 'Rubens Cardoso' }).innerText()).includes('Dirigente: Congregação Maranata'));
+  await pc.fill('#busca-obreiro', '');
+  await pc.screenshot({ path: SAIDA + '04-obreiros-celular.png' });
 });
 
-await teste('departamentos: adicionar dois líderes', async () => {
+await teste('obreiros: mudar o cargo', async () => {
+  await pc.fill('#busca-obreiro', 'nilton');
+  await pc.waitForTimeout(150);
+  await pc.locator('.obreiro', { hasText: 'Nilton Reis' }).locator('[data-acao=editar-pessoa]').click();
+  await pc.selectOption('#dialogo [name=cargo]', 'Diácono');
+  await pc.click('#dialogo button[value=ok]');
+  await temToast(pc, 'Cargo de Nilton Reis: Diácono');
+  await pc.fill('#busca-obreiro', '');
+});
+
+await teste('departamentos: líder do banco de obreiros sai com a sigla', async () => {
   await pc.click('[data-aba=departamentos]');
   const dep = pc.locator('.dep', { has: pc.locator('.dep-nome', { hasText: /^Missões$/ }) });
-  await dep.locator('.in-lider').fill('Carlos Missionário');
+  await dep.locator('.in-lider').fill('Otávio Lima');
   await dep.locator('.in-lider').press('Enter');
-  await pc.waitForTimeout(200);
+  await pc.waitForTimeout(250);
+  assert.equal(await dep.locator('.cargo-lider').innerText(), 'Pb.');
   await dep.locator('[data-acao=lider-mais]').click();
-  await dep.locator('.in-lider').nth(1).fill('Paulo Enviado');
+  await dep.locator('.in-lider').nth(1).fill('Ir. Marta Souza');
   await dep.locator('.in-lider').nth(1).press('Enter');
-  await pc.waitForTimeout(200);
+  await pc.waitForTimeout(250);
   assert.equal(await dep.locator('.in-lider').count(), 2);
-  assert.ok(await pc.locator('.dep', { hasText: 'Conselho Fiscal' }).locator('.sit').count() === 1, 'conselho pendente');
+  assert.ok((await pc.locator('#conteudo').innerText()).includes('Diretoria Geral'));
 });
 
-// ---- dois aparelhos
+let codigo;
+await teste('acessos: o editor cria o código de um pastor', async () => {
+  await pc.click('[data-aba=mais]');
+  await pc.waitForSelector('#area-acessos .vazio, #area-acessos ul');
+  await pc.click('[data-acao=acesso-novo]');
+  await pc.fill('#dialogo [name=nome]', 'Pr. Visitante');
+  await pc.click('#dialogo button[value=ok]');
+  await pc.waitForSelector('#dialogo .codigo-grande');
+  codigo = await pc.locator('#dialogo .codigo-grande').innerText();
+  assert.match(codigo, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+  await pc.screenshot({ path: SAIDA + '05-codigo-pastor.png' });
+  await pc.click('#dialogo button[value=cancelar]');
+});
+
+// ---- pastor no tablet (modo leitura), outra aba do mesmo navegador
+const pastor = await ctx.newPage();
+pastor.on('pageerror', e => erros.push('pastor: ' + e.message));
+await pastor.setViewportSize(TABLET_EM_PE);
+await teste('pastor entra com o código e vê tudo, sem poder alterar', async () => {
+  await pastor.goto(URL_APP);
+  await pastor.fill('[name=codigo]', codigo.toLowerCase());
+  await pastor.click('#form-codigo button[type=submit]');
+  await pastor.waitForSelector('#tela-app:not([hidden]) .numeros');
+  assert.ok((await pastor.locator('#selo-leitura').innerText()).includes('Pr. Visitante'));
+  await pastor.click('[data-aba=congregacoes]');
+  await pastor.waitForSelector('.cong');
+  assert.equal(await pastor.locator('.btn-decisao, .in-dirigente, [data-acao=limpar]').count(), 0);
+  assert.ok((await destino(pastor, 'Congregação Bela Vista')).includes('Antônio Pereira'));
+  await pastor.click('[data-aba=obreiros]');
+  assert.equal(await pastor.locator('#form-obreiro, [data-acao=alocar], [data-acao=editar-pessoa]').count(), 0);
+  await pastor.click('[data-aba=mais]');
+  assert.equal(await pastor.locator('[data-acao=acesso-novo], [data-acao=fazer-backup], #form-config').count(), 0);
+  await pastor.click('[data-aba=congregacoes]');
+  await verArea(pastor, 'Área 02');
+});
+
+await teste('o que o editor muda aparece sozinho na tela do pastor', async () => {
+  await pc.click('[data-aba=congregacoes]');
+  await card(pc, 'Congregação Peniel').locator('[data-acao=fica]').click();
+  await pastor.waitForFunction(() => {
+    const c = [...document.querySelectorAll('.cong')].find(x => x.querySelector('.cong-nome').textContent === 'Congregação Peniel');
+    return c?.querySelector('.cong-novo-ano').textContent.includes('Lucas Teles') && c.classList.contains('s-permanece');
+  }, null, { timeout: 8000 });
+  await pastor.screenshot({ path: SAIDA + '06-pastor-tablet-em-pe.png' });
+});
+
+// ---- dois aparelhos do editor e internet caindo
 const cel2 = await ctx.newPage();
 await cel2.goto(URL_APP + '#congregacoes');
+await cel2.click('#trocar-entrada');
+await cel2.fill('[name=email]', 'elias@exemplo.com'); await cel2.fill('[name=senha]', 'demo1234');
+await cel2.click('#form-login button[type=submit]');
 await cel2.waitForSelector('.cong');
-
-await teste('sincronização: alteração em um aparelho aparece no outro', async () => {
-  await pc.click('[data-aba=congregacoes]');
-  const inp = card(pc, 'Congregação Getsêmani').locator('.in-dirigente');
-  await inp.click(); await inp.fill('Fábio Santos');
-  await pc.waitForSelector('.ac-lista li');
-  await pc.keyboard.press('Enter');
-  await cel2.waitForFunction(() => {
-    const c = [...document.querySelectorAll('.cong')].find(x => x.querySelector('.cong-nome').textContent === 'Congregação Getsêmani');
-    return c?.querySelector('.in-dirigente').value === 'Fábio Santos';
-  }, null, { timeout: 5000 });
-});
+await verArea(cel2, 'Área 02');
 
 await teste('internet cai: alteração fica guardada e é enviada quando volta', async () => {
-  await ctx.setOffline(true);
-  await pc.evaluate(() => window.dispatchEvent(new Event('offline')));
-  const inp = card(pc, 'Congregação Maranata').locator('.in-dirigente');
-  await inp.click(); await inp.fill('Tiago Offline');
-  await pc.waitForSelector('.ac-lista li.novo');
-  await pc.keyboard.press('Enter');
-  await pc.waitForFunction(() => document.querySelector('#status').textContent.includes('pendente'));
-  assert.equal(await valor(pc, 'Congregação Maranata'), 'Tiago Offline');
-  await pc.screenshot({ path: SAIDA + '04-sem-internet.png' });
-  await ctx.setOffline(false);
-  await pc.evaluate(() => window.dispatchEvent(new Event('online')));
+  try {
+    await ctx.setOffline(true);
+    await pc.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await card(pc, 'Congregação Shalom').locator('.in-dirigente').waitFor();
+    await escolherNaVaga(pc, 'Congregação Shalom', 'Tiago Offline', true);
+    await pc.waitForFunction(() => document.querySelector('#status').textContent.includes('pendente'));
+    await pc.screenshot({ path: SAIDA + '07-sem-internet.png' });
+    const d = await destino(pc, 'Congregação Shalom');
+    assert.ok(d.includes('Tiago Offline'), JSON.stringify(d));
+  } finally {
+    await ctx.setOffline(false);
+    await pc.evaluate(() => window.dispatchEvent(new Event('online')));
+  }
   await pc.waitForSelector('#status.online', { timeout: 8000 });
-  await cel2.waitForFunction(() => [...document.querySelectorAll('.in-dirigente')].some(i => i.value === 'Tiago Offline'), null, { timeout: 5000 });
+  await cel2.waitForFunction(() => document.body.innerText.includes('Tiago Offline'), null, { timeout: 6000 });
 });
 
-await teste('nunca o mesmo nome em dois lugares', async () => {
-  const nomes = (await pc.locator('.in-dirigente').evaluateAll(els => els.map(e => e.value))).filter(Boolean);
+await teste('nunca o mesmo nome em duas congregações', async () => {
+  const nomes = await pc.locator('.cong-novo-ano b').allInnerTexts();
   assert.equal(new Set(nomes).size, nomes.length);
 });
 
-await teste('Ctrl+P / botão imprimir gera o documento final', async () => {
+await teste('áreas em abas: só uma área por vez, arrastar para o lado troca', async () => {
+  await pc.click('[data-aba=congregacoes]');
+  await verArea(pc, 'Área 01');
+  const nomes = await pc.locator('.cong-nome').allInnerTexts();
+  assert.ok(nomes.includes('Congregação Bela Vista') && !nomes.includes('Congregação Shalom'), nomes.join(','));
+  await pc.screenshot({ path: SAIDA + '08-areas-celular.png' });
+  const box = await pc.locator('#congs-area').boundingBox();
+  const y = box.y + 60;
+  await pc.evaluate(({ y }) => {
+    const el = document.querySelector('#congs-area .cong');
+    const t = (x) => new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+    el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [t(330)], changedTouches: [t(330)] }));
+    el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, touches: [], changedTouches: [t(80)] }));
+  }, { y });
+  await pc.waitForTimeout(200);
+  assert.ok((await pc.locator('.aba-area.ativa').innerText()).startsWith('Área 02'));
+  await pc.fill('#busca', 'shalom');
+  await pc.waitForTimeout(150);
+  assert.equal(await pc.locator('.cong').count(), 1, 'busca procura em todas as áreas');
+  await pc.fill('#busca', '');
+});
+
+await teste('documento final: timbrado, siglas e ordem das seções', async () => {
   await pc.click('#btn-imprimir');
   await pc.waitForFunction(() => window.__impresso >= 1);
   const doc = await pc.locator('#impressao').innerText();
-  assert.ok(doc.includes('CULTO ADMINISTRATIVO') || doc.includes('Culto Administrativo'));
+  assert.equal(await pc.locator('#impressao .timbre-logo').count(), 1);
   assert.ok(doc.includes('2 de janeiro de 2027'));
-  assert.ok(doc.includes('Jonas Barbosa') && doc.includes('Leonay Ribeiro'));
-  assert.ok(doc.indexOf('Dirigentes das Congregações') < doc.indexOf('Departamentos Gerais'));
-  assert.ok(doc.indexOf('Departamentos Gerais') < doc.indexOf('Departamentos Locais'));
+  assert.ok(doc.includes('Pb. Jonas Barbosa') && doc.includes('Pb. Otávio Lima'));
+  const i = s => doc.indexOf(s);
+  assert.ok(i('DIRETORIA GERAL') < i('DIRIGENTES DAS CONGREGAÇÕES') || i('Diretoria Geral') < i('Dirigentes das Congregações'));
+  assert.ok(i('Departamentos Gerais') < i('Templo Central') || i('DEPARTAMENTOS GERAIS') < i('TEMPLO CENTRAL'));
   await pc.emulateMedia({ media: 'print' });
   await pc.pdf({ path: SAIDA + 'documento-final.pdf', format: 'A4', printBackground: true, preferCSSPageSize: true });
   await pc.emulateMedia({ media: 'screen' });
 });
 
-await teste('folha em branco para a reunião', async () => {
+await teste('folha em branco mostra o dirigente atual (do ano anterior)', async () => {
   await pc.click('[data-aba=mais]');
   await pc.click('[data-acao=imprimir-branco]');
   await pc.waitForFunction(() => window.__impresso >= 2);
-  assert.equal(await pc.locator('#impressao .documento-branco').count(), 1);
+  const doc = await pc.locator('#impressao').innerText();
+  assert.ok(doc.includes('atual: Pb. Benedito Alves'), 'Boa Esperança mostra o dirigente de 2026');
   await pc.emulateMedia({ media: 'print' });
   await pc.pdf({ path: SAIDA + 'folha-em-branco.pdf', format: 'A4', printBackground: true, preferCSSPageSize: true });
   await pc.emulateMedia({ media: 'screen' });
-  await pc.screenshot({ path: SAIDA + '05-mais.png', fullPage: true });
 });
 
-await teste('fechar o ano guarda o histórico e abrir o próximo parte da lista final', async () => {
-  pc.once('dialog', d => d.accept());
+await teste('cancelar o acesso tira o pastor na hora', async () => {
+  await pc.waitForSelector('[data-acao=acesso-ativo]');
+  await pc.click('[data-acao=acesso-ativo]');
+  await pc.click('#dialogo button[value=ok]');
+  await pastor.waitForSelector('#tela-login:not([hidden])', { timeout: 8000 });
+  await pastor.waitForFunction(() => document.querySelector('#login-erro').textContent.length > 0);
+  assert.equal(await pastor.locator('.cong').count(), 0);
+});
+
+await teste('fechar o ano e abrir o próximo: tudo volta a "aguardando decisão"', async () => {
   await pc.click('[data-acao=fechar-ano]');
   await pc.click('#dialogo button[value=ok]');
   await pc.waitForSelector('[data-acao=reabrir-ano]');
@@ -219,22 +338,53 @@ await teste('fechar o ano guarda o histórico e abrir o próximo parte da lista 
   await pc.click('#dialogo button[value=ok]').catch(() => {});
   await pc.waitForFunction(() => document.querySelector('#seletor-ano').selectedOptions[0]?.textContent.startsWith('2028'));
   await pc.click('[data-aba=congregacoes]');
-  assert.equal(await valor(pc, 'Congregação Bela Vista'), 'Jonas Barbosa');
-  assert.equal(await card(pc, 'Congregação Bela Vista').locator('select').inputValue(), 'a_definir');
+  await verArea(pc, 'Área 01');
+  const t = await card(pc, 'Congregação Boa Esperança').innerText();
+  assert.ok(t.includes('Pb. Jonas Barbosa') && t.includes('Aguardando decisão'), t);
 });
 
-// ---- computador
-const desk = await browser.newContext({ viewport: { width: 1366, height: 900 }, locale: 'pt-BR' });
-await teste('visual no computador', async () => {
-  const p = await desk.newPage();
+// ---- os três layouts
+async function capturas(nome, viewport) {
+  const c = await browser.newContext({ viewport, locale: 'pt-BR', deviceScaleFactor: 1, hasTouch: nome !== 'computador' });
+  const p = await c.newPage();
+  p.on('pageerror', e => erros.push(nome + ': ' + e.message));
   await p.goto(URL_APP);
+  await p.click('#trocar-entrada');
   await p.fill('[name=email]', 'elias@exemplo.com'); await p.fill('[name=senha]', 'demo1234');
-  await p.click('button[type=submit]');
+  await p.click('#form-login button[type=submit]');
   await p.waitForSelector('.numeros');
-  await p.screenshot({ path: SAIDA + '06-resumo-computador.png', fullPage: true });
+  await p.selectOption('#seletor-ano', { label: '2027 (fechado)' }).catch(() => {});
+  await p.screenshot({ path: SAIDA + `10-resumo-${nome}.png` });
   await p.click('[data-aba=congregacoes]'); await p.waitForSelector('.cong');
-  await p.screenshot({ path: SAIDA + '07-congregacoes-computador.png' });
+  await p.screenshot({ path: SAIDA + `11-congregacoes-${nome}.png` });
+  // sem rolagem para o lado em nenhum tamanho
+  const largura = await p.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(largura <= viewport.width + 1, `${nome}: conteúdo mais largo que a tela (${largura}px)`);
+  return { c, p };
+}
+await teste('layout do tablet em pé: menu em cima, cartão com "antes" e "depois" lado a lado', async () => {
+  const { c, p } = await capturas('tablet-em-pe', TABLET_EM_PE);
+  const menu = await p.locator('#abas').boundingBox();
+  assert.ok(menu.y < 200 && menu.width > 700, 'menu horizontal em cima');
+  const col = await p.locator('.cong').first().locator('.cong-col').evaluateAll(els => els.map(e => e.getBoundingClientRect().top));
+  assert.ok(Math.abs(col[0] - col[1]) < 5, 'colunas lado a lado');
+  await c.close();
 });
+await teste('layout do tablet deitado: menu na lateral e duas colunas de congregações', async () => {
+  const { c, p } = await capturas('tablet-deitado', TABLET_DEITADO);
+  const menu = await p.locator('#abas').boundingBox();
+  assert.ok(menu.x < 5 && menu.width < 260 && menu.height > 400, 'menu lateral');
+  const tops = await p.locator('.congs').first().locator('.cong').evaluateAll(els => els.slice(0, 2).map(e => e.getBoundingClientRect().top));
+  assert.ok(Math.abs(tops[0] - tops[1]) < 5, 'duas colunas');
+  await c.close();
+});
+await teste('layout do celular: menu embaixo', async () => {
+  const { c, p } = await capturas('celular', CELULAR);
+  const menu = await p.locator('#abas').boundingBox();
+  assert.ok(menu.y > 700, 'menu embaixo');
+  await c.close();
+});
+await teste('layout do computador', async () => { const { c } = await capturas('computador', COMPUTADOR); await c.close(); });
 
 await teste('nenhum erro de JavaScript', async () => { assert.deepEqual(erros, []); });
 

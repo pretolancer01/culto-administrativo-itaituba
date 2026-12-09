@@ -39,9 +39,9 @@ jobs:
 
       - name: Montar o site (somente os arquivos da tela)
         run: |
-          cp -r index.html sw.js manifest.webmanifest icone.svg css js vendor _site/
+          cp -r index.html sw.js manifest.webmanifest img css js vendor _site/
           # nova versão do cache a cada publicação, para os aparelhos receberem a atualização
-          sed -i "s/culto-adm-v1/culto-adm-${GITHUB_SHA::8}/" _site/sw.js
+          sed -i "s/culto-adm-v[0-9]*/culto-adm-${GITHUB_SHA::8}/" _site/sw.js
           ls -R _site
 
       - uses: actions/configure-pages@v5

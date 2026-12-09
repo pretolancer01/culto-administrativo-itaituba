@@ -2,14 +2,26 @@
 // Espelham as funções do banco (supabase/schema.sql) para que a tela responda
 // na hora, mesmo sem internet. O banco continua sendo a autoridade final.
 
+// Situação da congregação no ano novo (modelo Fica / Vaga)
 export const SITUACOES = {
-  a_definir: 'A definir',
-  permanece: 'Permanece',
+  aguardando: 'Aguardando decisão',
+  vago: 'Vago',
+  permanece: 'Fica',
   remanejado: 'Remanejado',
   novo: 'Novo dirigente',
-  aguardando_ligacao: 'Aguardando ligação',
-  confirmado: 'Confirmado',
 };
+
+// Cargos dos obreiros (sigla usada no documento do púlpito)
+export const CARGOS = [
+  { nome: 'Pastor', sigla: 'Pr.' },
+  { nome: 'Evangelista', sigla: 'Ev.' },
+  { nome: 'Presbítero', sigla: 'Pb.' },
+  { nome: 'Diácono', sigla: 'Dc.' },
+  { nome: 'Auxiliar', sigla: 'Aux.' },
+];
+export const sigla = cargo => CARGOS.find(c => normalizar(c.nome) === normalizar(cargo))?.sigla || '';
+export const nomeComCargo = p => p ? [sigla(p.cargo), p.nome].filter(Boolean).join(' ') : '';
+const ordemCargo = cargo => { const i = CARGOS.findIndex(c => normalizar(c.nome) === normalizar(cargo)); return i < 0 ? 99 : i; };
 
 export function normalizar(t) {
   return String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -51,22 +63,72 @@ export const pessoaPorNome = (db, nome) =>
 export const lideresDe = (db, anoId, depId) =>
   db.lideres.filter(l => l.ano_id === anoId && l.departamento_id === depId)
     .sort((a, b) => (a.ordem - b.ordem) || String(a.criado_em).localeCompare(String(b.criado_em)));
+// nome do líder como sai na tela e no documento (com a sigla do cargo, se vier do banco de obreiros)
+export function nomeLider(db, l) {
+  const p = l.pessoa_id ? porId(db.pessoas, l.pessoa_id) : null;
+  return p ? nomeComCargo(p) : l.nome;
+}
 
-// Sugestões do autocomplete: busca por qualquer parte do nome, sem acento.
+// Dirigente da congregação no ano anterior (o "atual", na reunião)
+export function dirigenteAnterior(db, anoId, congId) {
+  const prev = anoAnterior(db, anoId); if (!prev) return null;
+  const al = alocacao(db, prev.id, congId);
+  return al?.pessoa_id ? porId(db.pessoas, al.pessoa_id) : null;
+}
+
+// Onde a pessoa está no ano (dirigente, aguardando decisão, líder de departamento)
+export function situacaoObreiro(db, anoId, p) {
+  const r = { dirigente: null, aguardaEm: null, lider: [] };
+  const al = alocacaoDaPessoa(db, anoId, p.id);
+  if (al) r.dirigente = porId(db.congregacoes, al.congregacao_id);
+  const prev = anoAnterior(db, anoId);
+  if (!al && prev) {
+    const ap = alocacaoDaPessoa(db, prev.id, p.id);
+    const agora = ap ? alocacao(db, anoId, ap.congregacao_id) : null;
+    if (ap && (!agora || (!agora.pessoa_id && agora.situacao === 'aguardando'))) r.aguardaEm = porId(db.congregacoes, ap.congregacao_id);
+  }
+  const n = normalizar(p.nome);
+  r.lider = db.lideres.filter(l => l.ano_id === anoId && (l.pessoa_id === p.id || (!l.pessoa_id && normalizar(l.nome) === n)))
+    .map(l => porId(db.departamentos, l.departamento_id)).filter(d => d && d.ativo !== false);
+  return r;
+}
+
+const casa = (p, partes) => {
+  const n = normalizar(p.nome + ' ' + (p.nome_completo || ''));
+  return partes.every(x => n.includes(x));
+};
+
+// Sugestões do autocomplete: só quem ainda não é dirigente no ano (busca sem acento,
+// por qualquer parte do nome curto ou completo). Mostra o cargo ao lado.
 export function sugestoes(db, anoId, texto, limite = 8) {
   const t = normalizar(texto);
   if (!t) return [];
   const partes = t.split(' ');
+  const alocados = new Set(db.alocacoes.filter(a => a.ano_id === anoId && a.pessoa_id).map(a => a.pessoa_id));
   return db.pessoas
-    .filter(p => { const n = normalizar(p.nome); return partes.every(x => n.includes(x)); })
-    .map(p => {
-      const al = alocacaoDaPessoa(db, anoId, p.id);
-      const cong = al ? porId(db.congregacoes, al.congregacao_id) : null;
-      const n = normalizar(p.nome);
-      return { pessoa: p, congregacao: cong, score: (n.startsWith(t) ? 0 : 1) + (p.ativo === false ? 2 : 0) };
-    })
+    .filter(p => !alocados.has(p.id) && casa(p, partes))
+    .map(p => ({ pessoa: p, aguardaEm: situacaoObreiro(db, anoId, p).aguardaEm,
+                 score: (normalizar(p.nome).startsWith(t) ? 0 : 1) + (p.ativo === false ? 2 : 0) }))
     .sort((a, b) => a.score - b.score || a.pessoa.nome.localeCompare(b.pessoa.nome, 'pt-BR'))
     .slice(0, limite);
+}
+
+// Banco de obreiros com filtros (aba Obreiros)
+export function obreiros(db, anoId, { busca = '', cargo = '', situacao = '' } = {}) {
+  const partes = normalizar(busca).split(' ').filter(Boolean);
+  return db.pessoas
+    .filter(p => p.ativo !== false && (!partes.length || casa(p, partes)) && (!cargo || normalizar(p.cargo) === normalizar(cargo)))
+    .map(p => ({ pessoa: p, ...situacaoObreiro(db, anoId, p) }))
+    .filter(o => {
+      switch (situacao) {
+        case 'disponivel': return !o.dirigente && !o.aguardaEm;
+        case 'dirigente': return !!o.dirigente;
+        case 'aguardando': return !!o.aguardaEm;
+        case 'lider': return o.lider.length > 0;
+        default: return true;
+      }
+    })
+    .sort((a, b) => ordemCargo(a.pessoa.cargo) - ordemCargo(b.pessoa.cargo) || a.pessoa.nome.localeCompare(b.pessoa.nome, 'pt-BR'));
 }
 
 // Resumo ao vivo da tela inicial
@@ -77,20 +139,22 @@ export function resumo(db, anoId) {
   const linhas = congs.map(c => {
     const al = alocacao(db, anoId, c.id);
     const p = al?.pessoa_id ? porId(db.pessoas, al.pessoa_id) : null;
-    return { congregacao: c, alocacao: al, pessoa: p };
+    const sit = p ? al.situacao : (al?.situacao === 'vago' ? 'vago' : 'aguardando');
+    return { congregacao: c, alocacao: al, pessoa: p, situacao: sit, anterior: dirigenteAnterior(db, anoId, c.id) };
   });
   const comDirigente = linhas.filter(l => l.pessoa);
-  const vazias = linhas.filter(l => !l.pessoa);
+  const vagas = linhas.filter(l => l.situacao === 'vago');
+  const aguardando = linhas.filter(l => l.situacao === 'aguardando');
+  const fica = linhas.filter(l => l.situacao === 'permanece');
+  const novos = comDirigente.filter(l => l.situacao === 'novo');
+  const remanejados = comDirigente.filter(l => l.situacao === 'remanejado');
   const alocados = new Set(comDirigente.map(l => l.pessoa.id));
-  const standby = db.pessoas.filter(p => p.ativo !== false && !alocados.has(p.id))
-    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  const ficaramDeFora = standby.filter(p => dirigiuAntes.has(p.id));
-  const listaEspera = standby.filter(p => !dirigiuAntes.has(p.id));
-  const novos = comDirigente.filter(l => !dirigiuAntes.has(l.pessoa.id));
-  const definidas = comDirigente.filter(l => l.alocacao.situacao !== 'a_definir');
+  const disponiveis = db.pessoas.filter(p => p.ativo !== false && !alocados.has(p.id));
+  // eram dirigentes no ano anterior, a congregação já foi decidida e eles não estão em nenhuma
+  const sairam = linhas.filter(l => l.anterior && l.situacao !== 'aguardando' && !alocados.has(l.anterior.id))
+    .map(l => ({ pessoa: l.anterior, congregacao: l.congregacao }));
   const porSituacao = {};
-  for (const k of Object.keys(SITUACOES)) porSituacao[k] = [];
-  for (const l of linhas) porSituacao[l.pessoa ? l.alocacao.situacao : 'a_definir'].push(l);
+  for (const k of Object.keys(SITUACOES)) porSituacao[k] = linhas.filter(l => l.situacao === k);
 
   // garantia extra: o mesmo nome em mais de um lugar
   const duplicados = [];
@@ -100,8 +164,8 @@ export function resumo(db, anoId) {
     if (visto.has(k)) duplicados.push({ nome: l.pessoa.nome, congregacoes: [visto.get(k), l.congregacao.nome] });
     else visto.set(k, l.congregacao.nome);
   }
-  return { total: congs.length, linhas, comDirigente, vazias, standby, ficaramDeFora, listaEspera,
-           novos, definidas, porSituacao, duplicados };
+  return { total: congs.length, linhas, comDirigente, vagas, aguardando, fica, novos, remanejados,
+           disponiveis, sairam, dirigiuAntes, porSituacao, duplicados };
 }
 
 // ---------------------------------------------------------------- operações
@@ -112,6 +176,13 @@ function exigirAberto(db, anoId) {
   if (a.status !== 'aberto') throw new Error('Este ano está fechado. Reabra o ano para fazer alterações.');
   return a;
 }
+function gravarAlocacao(db, anoId, congId, pessoaId, situacao) {
+  let al = alocacao(db, anoId, congId);
+  if (!al) { al = { id: uuid(), ano_id: anoId, congregacao_id: congId, observacao: null }; db.alocacoes.push(al); }
+  al.pessoa_id = pessoaId; al.situacao = situacao; al.atualizado_em = new Date().toISOString();
+  return al;
+}
+const nomeCong = (db, id) => porId(db.congregacoes, id)?.nome ?? null;
 
 export const rpc = {
   definir_dirigente(db, { p_ano_id, p_congregacao_id, p_nome, p_pessoa_id }) {
@@ -121,39 +192,59 @@ export const rpc = {
     let pessoa = (p_pessoa_id && porId(db.pessoas, p_pessoa_id)) || pessoaPorNome(db, nome);
     let novoCadastro = false;
     if (!pessoa) {
-      pessoa = { id: uuid(), nome, ativo: true, novo_em_ano: ano.ano, observacao: null, criado_em: new Date().toISOString() };
+      pessoa = { id: uuid(), nome, nome_completo: null, cargo: null, congregacao_id: null, ativo: true,
+                 novo_em_ano: ano.ano, observacao: null, criado_em: new Date().toISOString() };
       db.pessoas.push(pessoa); novoCadastro = true;
     } else pessoa.ativo = true;
 
-    let destino = alocacao(db, p_ano_id, p_congregacao_id);
-    const anterior = destino?.pessoa_id || null;
+    const anterior = alocacao(db, p_ano_id, p_congregacao_id)?.pessoa_id || null;
     if (anterior === pessoa.id) return { pessoa_id: pessoa.id, nome: pessoa.nome, sem_mudanca: true };
 
-    let saiuDe = null;
+    let saiuDe = null, vagou = null;
     const origem = db.alocacoes.find(a => a.ano_id === p_ano_id && a.pessoa_id === pessoa.id && a.congregacao_id !== p_congregacao_id);
-    if (origem) { origem.pessoa_id = null; origem.situacao = 'a_definir'; saiuDe = porId(db.congregacoes, origem.congregacao_id)?.nome; }
+    if (origem) { origem.pessoa_id = null; origem.situacao = 'vago'; saiuDe = nomeCong(db, origem.congregacao_id); }
 
     const prev = anoAnterior(db, p_ano_id);
+    const congPrev = prev ? alocacaoDaPessoa(db, prev.id, pessoa.id)?.congregacao_id : null;
     let situacao = 'novo';
-    if (prev && db.alocacoes.some(a => a.ano_id === prev.id && a.congregacao_id === p_congregacao_id && a.pessoa_id === pessoa.id)) situacao = 'permanece';
-    else if (prev && db.alocacoes.some(a => a.ano_id === prev.id && a.pessoa_id === pessoa.id)) situacao = 'remanejado';
-
-    if (!destino) {
-      destino = { id: uuid(), ano_id: p_ano_id, congregacao_id: p_congregacao_id, observacao: null };
-      db.alocacoes.push(destino);
+    if (congPrev === p_congregacao_id) situacao = 'permanece';
+    else if (congPrev) {
+      situacao = 'remanejado';
+      const al = alocacao(db, p_ano_id, congPrev);
+      if (al && !al.pessoa_id && al.situacao === 'aguardando') { al.situacao = 'vago'; vagou = nomeCong(db, congPrev); }
     }
-    destino.pessoa_id = pessoa.id; destino.situacao = situacao;
-    destino.atualizado_em = new Date().toISOString();
+    gravarAlocacao(db, p_ano_id, p_congregacao_id, pessoa.id, situacao);
     return { pessoa_id: pessoa.id, nome: pessoa.nome, novo_cadastro: novoCadastro, situacao,
-             saiu_de: saiuDe, anterior: anterior ? porId(db.pessoas, anterior)?.nome : null };
+             saiu_de: saiuDe, vagou, anterior: anterior ? porId(db.pessoas, anterior)?.nome : null };
   },
 
+  // botão "Vaga" e ✕ do dirigente escolhido
   limpar_congregacao(db, { p_ano_id, p_congregacao_id }) {
     exigirAberto(db, p_ano_id);
     const al = alocacao(db, p_ano_id, p_congregacao_id);
     const anterior = al?.pessoa_id ? porId(db.pessoas, al.pessoa_id)?.nome : null;
-    if (al) { al.pessoa_id = null; al.situacao = 'a_definir'; }
+    gravarAlocacao(db, p_ano_id, p_congregacao_id, null, 'vago');
     return { anterior };
+  },
+
+  decidir_fica(db, { p_ano_id, p_congregacao_id }) {
+    exigirAberto(db, p_ano_id);
+    const p = dirigenteAnterior(db, p_ano_id, p_congregacao_id);
+    if (!p) throw new Error('Esta congregação não tinha dirigente no ano anterior.');
+    const outra = db.alocacoes.find(a => a.ano_id === p_ano_id && a.pessoa_id === p.id && a.congregacao_id !== p_congregacao_id);
+    if (outra) throw new Error(`${p.nome} já foi escolhido para ${nomeCong(db, outra.congregacao_id)}. Desfaça lá primeiro.`);
+    const antes = alocacao(db, p_ano_id, p_congregacao_id)?.pessoa_id;
+    gravarAlocacao(db, p_ano_id, p_congregacao_id, p.id, 'permanece');
+    return { nome: p.nome, anterior: antes && antes !== p.id ? porId(db.pessoas, antes)?.nome : null };
+  },
+
+  restaurar_alocacoes(db, { p_ano_id, p_estado }) {
+    exigirAberto(db, p_ano_id);
+    const ids = new Set(p_estado.map(x => x.congregacao_id));
+    const ocupados = new Set(db.alocacoes.filter(a => a.ano_id === p_ano_id && a.pessoa_id && !ids.has(a.congregacao_id)).map(a => a.pessoa_id));
+    if (p_estado.some(x => x.pessoa_id && ocupados.has(x.pessoa_id)))
+      throw new Error('Não foi possível desfazer: um dos nomes já está em outra congregação neste ano.');
+    for (const x of p_estado) gravarAlocacao(db, p_ano_id, x.congregacao_id, x.pessoa_id || null, x.situacao);
   },
 
   adicionar_espera(db, { p_nome, p_observacao }) {
@@ -162,7 +253,8 @@ export const rpc = {
     const p = pessoaPorNome(db, nome);
     if (p) { p.ativo = true; if (p_observacao) p.observacao = p_observacao; return { pessoa_id: p.id, nome: p.nome, ja_existia: true }; }
     const aberto = anosOrdenados(db).find(a => a.status === 'aberto');
-    const n = { id: uuid(), nome, ativo: true, observacao: p_observacao || null, novo_em_ano: aberto?.ano ?? null, criado_em: new Date().toISOString() };
+    const n = { id: uuid(), nome, nome_completo: null, cargo: null, congregacao_id: null, ativo: true,
+                observacao: p_observacao || null, novo_em_ano: aberto?.ano ?? null, criado_em: new Date().toISOString() };
     db.pessoas.push(n);
     return { pessoa_id: n.id, nome: n.nome, ja_existia: false };
   },
@@ -172,10 +264,8 @@ export const rpc = {
     const base = db.anos.filter(a => a.ano < p_ano).sort((x, y) => y.ano - x.ano)[0];
     const id = Math.max(0, ...db.anos.map(a => a.id)) + 1;
     db.anos.push({ id, ano: p_ano, data_culto: p_data, status: 'aberto', snapshot: null });
-    for (const c of congregacoesAtivas(db)) {
-      const al = base ? alocacao(db, base.id, c.id) : null;
-      db.alocacoes.push({ id: uuid(), ano_id: id, congregacao_id: c.id, pessoa_id: al?.pessoa_id || null, situacao: 'a_definir' });
-    }
+    for (const c of congregacoesAtivas(db))
+      db.alocacoes.push({ id: uuid(), ano_id: id, congregacao_id: c.id, pessoa_id: null, situacao: 'aguardando' });
     if (base) for (const l of db.lideres.filter(l => l.ano_id === base.id))
       db.lideres.push({ ...l, id: uuid(), ano_id: id });
     return id;
@@ -207,25 +297,47 @@ export const rpc = {
       let p = null;
       if (nomeD) {
         p = pessoaPorNome(db, nomeD);
-        if (!p) { p = { id: uuid(), nome: nomeD, ativo: true, criado_em: new Date().toISOString() }; db.pessoas.push(p); }
+        if (!p) { p = { id: uuid(), nome: nomeD, nome_completo: null, cargo: null, congregacao_id: null, ativo: true, criado_em: new Date().toISOString() }; db.pessoas.push(p); }
+        if (limparNome(r.nome_completo)) p.nome_completo = limparNome(r.nome_completo);
+        if (limparNome(r.cargo)) p.cargo = limparNome(r.cargo);
         for (const a of db.alocacoes) if (a.ano_id === p_ano_id && a.pessoa_id === p.id) a.pessoa_id = null;
       }
-      let al = alocacao(db, p_ano_id, c.id);
-      if (!al) { al = { id: uuid(), ano_id: p_ano_id, congregacao_id: c.id }; db.alocacoes.push(al); }
-      al.pessoa_id = p?.id || null; al.situacao = p ? 'confirmado' : 'a_definir';
+      gravarAlocacao(db, p_ano_id, c.id, p?.id || null, p ? 'permanece' : 'aguardando');
       n++;
     }
     return { linhas: n };
+  },
+
+  importar_obreiros(db, { p_linhas }) {
+    let novos = 0, atualizados = 0;
+    for (const r of p_linhas) {
+      const nome = limparNome(r.nome); if (!nome) continue;
+      const c = limparNome(r.congregacao) ? db.congregacoes.find(x => normalizar(x.nome) === normalizar(r.congregacao)) : null;
+      const p = pessoaPorNome(db, nome);
+      if (!p) {
+        db.pessoas.push({ id: uuid(), nome, nome_completo: limparNome(r.nome_completo) || null, cargo: limparNome(r.cargo) || null,
+          congregacao_id: c?.id || null, ativo: true, novo_em_ano: null, observacao: null, criado_em: new Date().toISOString() });
+        novos++;
+      } else {
+        if (limparNome(r.nome_completo)) p.nome_completo = limparNome(r.nome_completo);
+        if (limparNome(r.cargo)) p.cargo = limparNome(r.cargo);
+        if (c) p.congregacao_id = c.id;
+        p.ativo = true; atualizados++;
+      }
+    }
+    return { novos, atualizados };
   },
 };
 
 // Operações genéricas de tabela (cadastros simples)
 export function aplicarTabela(db, op) {
-  const lista = op.tabela === 'configuracoes' ? null : db[op.tabela];
   if (op.tabela === 'configuracoes') { Object.assign(db.configuracoes, op.patch || op.linha); return; }
+  const lista = db[op.tabela];
+  if (!lista) return;                       // tabela que não fica no aparelho (ex.: acessos)
   if (op.tipo === 'upsert') {
     const atual = porId(lista, op.linha.id);
     if (op.tabela === 'pessoas') {
+      if (!limparNome(op.linha.nome)) throw new Error('O nome não pode ficar vazio.');
       const outro = pessoaPorNome(db, op.linha.nome);
       if (outro && outro.id !== op.linha.id) throw new Error(`Já existe um cadastro com o nome "${outro.nome}".`);
     }
@@ -251,31 +363,33 @@ export function aplicar(db, op) {
   return aplicarTabela(db, op);
 }
 
-// Lista final (mesmo formato do snapshot gravado no banco ao fechar o ano)
+// Lista final (mesmo formato do snapshot gravado no banco ao fechar o ano).
+// O dirigente e os líderes saem com a sigla do cargo: "Pb. Fulano".
 export function listaFinal(db, anoId) {
   const a = porId(db.anos, anoId);
   return {
     ano: a?.ano, data_culto: a?.data_culto, gerado_em: new Date().toISOString(),
     congregacoes: congregacoesAtivas(db).map(c => {
       const al = alocacao(db, anoId, c.id);
+      const p = al?.pessoa_id ? porId(db.pessoas, al.pessoa_id) : null;
       return { nome: c.nome, area: c.area || null, ordem: c.ordem,
-               dirigente: al?.pessoa_id ? porId(db.pessoas, al.pessoa_id)?.nome : null,
-               situacao: al?.situacao || 'a_definir' };
+               dirigente: p ? nomeComCargo(p) : null,
+               situacao: al?.situacao || 'aguardando' };
     }),
     departamentos: departamentosAtivos(db).map(d => ({
       nome: d.nome, tipo: d.tipo, ordem: d.ordem, pendente: !!d.pendente,
-      lideres: lideresDe(db, anoId, d.id).map(l => l.nome),
+      lideres: lideresDe(db, anoId, d.id).map(l => nomeLider(db, l)),
     })),
   };
 }
 
-// Lê a lista colada/importada: "Congregação ; Dirigente ; Área" (também aceita tab ou " - ")
+// Lê a lista colada/importada: "Congregação ; Dirigente ; Área ; Cargo" (também aceita tab ou " - ")
 export function lerListaTexto(texto) {
   return String(texto).split(/\r?\n/).map(l => l.trim()).filter(Boolean)
     .map(l => {
       let partes = l.includes('\t') ? l.split('\t') : l.includes(';') ? l.split(';') : l.split(/\s+[–—-]\s+/);
       partes = partes.map(s => s.trim());
-      return { congregacao: partes[0] || '', dirigente: partes[1] || '', area: partes[2] || '' };
+      return { congregacao: partes[0] || '', dirigente: partes[1] || '', area: partes[2] || '', cargo: partes[3] || '' };
     })
     .filter(r => r.congregacao && !/^congrega[cç][aã]o$/i.test(r.congregacao));
 }

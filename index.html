@@ -4,52 +4,64 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#1d3557">
+  <meta name="theme-color" content="#784301">
   <title>Culto Administrativo</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icone.svg" type="image/svg+xml">
+  <link rel="icon" href="img/icone-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="img/icone-192.png">
   <link rel="stylesheet" href="css/app.css">
   <link rel="stylesheet" href="css/print.css">
 </head>
 <body>
   <noscript>Este sistema precisa de JavaScript ativado.</noscript>
 
-  <!-- Tela de login -->
+  <!-- Tela de entrada -->
   <section id="tela-login" class="login" hidden>
-    <form id="form-login" class="login-caixa" autocomplete="on">
-      <img src="icone.svg" alt="" class="login-icone">
+    <div class="login-caixa">
+      <img src="img/logo.png" alt="Assembleia de Deus em Itaituba" class="login-logo">
       <h1>Culto Administrativo</h1>
-      <p class="login-sub">Acesso restrito a usuários autorizados.</p>
-      <label>E-mail <input type="email" name="email" required autocomplete="username"></label>
-      <label>Senha <input type="password" name="senha" required autocomplete="current-password"></label>
-      <button type="submit" class="btn btn-primario btn-grande">Entrar</button>
-      <button type="button" id="esqueci" class="btn-link">Esqueci minha senha</button>
+      <p class="login-sub">Acesso restrito.</p>
+      <form id="form-codigo" autocomplete="off">
+        <label>Código de acesso
+          <input name="codigo" required inputmode="text" autocapitalize="characters" spellcheck="false"
+                 placeholder="XXXX-XXXX" class="in-codigo" maxlength="12"></label>
+        <button type="submit" class="btn btn-primario btn-grande">Entrar</button>
+      </form>
+      <form id="form-login" autocomplete="on" hidden>
+        <label>E-mail <input type="email" name="email" required autocomplete="username"></label>
+        <label>Senha <input type="password" name="senha" required autocomplete="current-password"></label>
+        <button type="submit" class="btn btn-primario btn-grande">Entrar</button>
+        <button type="button" id="esqueci" class="btn-link">Esqueci minha senha</button>
+      </form>
       <p id="login-erro" class="erro" role="alert"></p>
+      <button type="button" id="trocar-entrada" class="btn-link">Sou o editor: entrar com e-mail e senha</button>
       <p id="login-modo" class="login-modo"></p>
-    </form>
+    </div>
   </section>
 
   <!-- Sistema -->
-  <div id="tela-app" hidden>
+  <div id="tela-app" class="app" hidden>
     <header class="topo">
       <div class="topo-titulo">
+        <img src="img/logo.png" alt="" class="topo-logo">
         <strong>Culto Administrativo</strong>
         <select id="seletor-ano" aria-label="Ano"></select>
       </div>
       <div class="topo-acoes">
-        <span id="status" class="status" title="Situação da sincronização"></span>
-        <button id="btn-imprimir" class="btn btn-claro" title="Imprimir documento final (Ctrl+P)">🖨️<span class="so-desktop"> Imprimir</span></button>
+        <span id="selo-leitura" class="selo-leitura" hidden></span>
+        <span id="status" class="status" title="Situação da conexão"></span>
+        <button id="btn-imprimir" class="btn btn-claro" title="Imprimir documento final (Ctrl+P)">🖨️<span class="so-largo"> Imprimir</span></button>
       </div>
     </header>
-    <div id="aviso-ano" class="aviso-ano" hidden></div>
     <nav class="abas" id="abas">
-      <button data-aba="resumo"><span class="aba-ic">📊</span>Resumo</button>
-      <button data-aba="congregacoes"><span class="aba-ic">⛪</span>Congregações</button>
-      <button data-aba="standby"><span class="aba-ic">⏸️</span>Stand-by</button>
-      <button data-aba="departamentos"><span class="aba-ic">👥</span>Departamentos</button>
-      <button data-aba="mais"><span class="aba-ic">⚙️</span>Mais</button>
+      <button data-aba="resumo"><span class="aba-ic">📊</span><span>Resumo</span></button>
+      <button data-aba="congregacoes"><span class="aba-ic">⛪</span><span>Congregações</span></button>
+      <button data-aba="obreiros"><span class="aba-ic">🧑‍💼</span><span>Obreiros</span></button>
+      <button data-aba="departamentos"><span class="aba-ic">👥</span><span>Departamentos</span></button>
+      <button data-aba="mais"><span class="aba-ic">⚙️</span><span>Mais</span></button>
     </nav>
     <main id="conteudo" class="conteudo"></main>
+    <div id="aviso-ano" class="aviso-ano" hidden></div>
   </div>
 
   <div id="impressao" class="impressao" aria-hidden="true"></div>

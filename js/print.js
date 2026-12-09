@@ -1,5 +1,7 @@
 // Monta o documento de leitura no púlpito e a folha em branco para a reunião.
-import { listaFinal } from './logic.js';
+import { listaFinal, dirigenteAnterior, nomeComCargo, congregacoesAtivas, anoAnterior, departamentosAtivos, lideresDe, nomeLider } from './logic.js';
+
+const LOGO_PADRAO = 'img/logo.png';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -14,13 +16,12 @@ export function dataPorExtenso(iso) {
 function cabecalho(cfg, lista, subtitulo) {
   return `
   <header class="timbre">
-    ${cfg.logo ? `<img class="timbre-logo" src="${esc(cfg.logo)}" alt="">` : ''}
+    <img class="timbre-logo" src="${esc(cfg.logo || LOGO_PADRAO)}" alt="${esc(cfg.nome_igreja)}">
     <div class="timbre-texto">
-      <div class="timbre-igreja">${esc(cfg.nome_igreja)}</div>
       ${cfg.subtitulo ? `<div class="timbre-sub">${esc(cfg.subtitulo)}</div>` : ''}
-      <div class="timbre-cidade">${esc(cfg.cidade)}</div>
     </div>
   </header>
+  <div class="timbre-faixa"></div>
   <div class="doc-titulo">
     <h1>${esc(cfg.titulo_documento || 'Culto Administrativo')}</h1>
     <p>${esc(dataPorExtenso(lista.data_culto))}${subtitulo ? ` · ${esc(subtitulo)}` : ''}</p>
@@ -44,11 +45,11 @@ function linha(numero, rotulo, valores, { branco = false, dica = '' } = {}) {
   </div>`;
 }
 
-function blocoCongregacoes(lista, branco, mostrarAtual) {
+function blocoCongregacoes(lista, branco, mostrarAtual, atuais) {
   const congs = lista.congregacoes;
   const temArea = congs.some(c => c.area);
   let n = 0;
-  const item = c => linha(++n, c.nome, c.dirigente, { branco, dica: mostrarAtual ? c.dirigente : '' });
+  const item = c => linha(++n, c.nome, c.dirigente, { branco, dica: mostrarAtual ? (atuais?.get(c.nome) ?? c.dirigente) : '' });
   let html = `<section class="secao"><h2>Dirigentes das Congregações</h2>`;
   if (temArea) {
     const grupos = new Map();
@@ -60,10 +61,10 @@ function blocoCongregacoes(lista, branco, mostrarAtual) {
   return html + '</section>';
 }
 
-function blocoDepartamentos(titulo, deps, branco, mostrarAtual) {
+function blocoDepartamentos(titulo, deps, branco, mostrarAtual, atuais) {
   if (!deps.length) return '';
   const itens = deps.map(d => branco
-    ? linha(null, d.nome, null, { branco: true, dica: mostrarAtual ? d.lideres.join(' e ') : '' })
+    ? linha(null, d.nome, null, { branco: true, dica: mostrarAtual ? (atuais?.get(d.nome) ?? d.lideres).join(' e ') : '' })
     : linha(null, d.nome, d.lideres.length ? d.lideres : (d.pendente ? ['a definir'] : []))).join('');
   return `<section class="secao"><h2>${esc(titulo)}</h2>${itens}</section>`;
 }
@@ -72,14 +73,23 @@ export function montarDocumento(db, anoId, { modo = 'final', mostrarAtual = true
   const cfg = db.configuracoes || {};
   lista = lista || listaFinal(db, anoId);
   const branco = modo === 'branco';
+  const diretoria = lista.departamentos.filter(d => d.tipo === 'diretoria');
   const gerais = lista.departamentos.filter(d => d.tipo === 'geral');
   const locais = lista.departamentos.filter(d => d.tipo === 'local');
+  // na folha em branco, "atual" é quem estava no ano anterior
+  let congAtuais = null, depAtuais = null;
+  if (branco && anoId != null) {
+    congAtuais = new Map(congregacoesAtivas(db).map(c => [c.nome, nomeComCargo(dirigenteAnterior(db, anoId, c.id)) || '']));
+    const prev = anoAnterior(db, anoId);
+    if (prev) depAtuais = new Map(departamentosAtivos(db).map(d => [d.nome, lideresDe(db, prev.id, d.id).map(l => nomeLider(db, l))]));
+  }
   return `
   <article class="documento ${branco ? 'documento-branco' : 'documento-final'}">
     ${cabecalho(cfg, lista, branco ? 'Folha de anotações' : '')}
-    ${blocoCongregacoes(lista, branco, mostrarAtual)}
-    ${blocoDepartamentos('Departamentos Gerais', gerais, branco, mostrarAtual)}
-    ${blocoDepartamentos('Departamentos Locais do Templo Central', locais, branco, mostrarAtual)}
+    ${blocoDepartamentos('Diretoria Geral', diretoria, branco, mostrarAtual, depAtuais)}
+    ${blocoCongregacoes(lista, branco, mostrarAtual, congAtuais)}
+    ${blocoDepartamentos('Departamentos Gerais', gerais, branco, mostrarAtual, depAtuais)}
+    ${blocoDepartamentos('Templo Central — Departamentos Locais', locais, branco, mostrarAtual, depAtuais)}
     ${branco ? '' : `
     <div class="assinatura">
       <div class="assinatura-linha"></div>

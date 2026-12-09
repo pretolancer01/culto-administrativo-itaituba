@@ -62,7 +62,7 @@ create table if not exists public.configuracoes (
   logo              text,                         -- imagem em data URL (PNG/JPG)
   cidade            text not null default 'Itaituba – PA',
   titulo_documento  text not null default 'Culto Administrativo',
-  pastor_presidente text not null default 'Leonay Ribeiro',
+  pastor_presidente text not null default 'Pastor presidente (configurar)',
   cargo_assinatura  text not null default 'Pastor Presidente',
   atualizado_em     timestamptz not null default now()
 );
@@ -90,8 +90,11 @@ create table if not exists public.congregacoes (
 
 create table if not exists public.pessoas (
   id          uuid primary key default gen_random_uuid(),
-  nome        text not null,
+  nome        text not null,                      -- nome curto, como aparece na tela e no documento
   nome_norm   text generated always as (public.normalizar(nome)) stored,
+  nome_completo text,                             -- nome completo (busca e conferência)
+  cargo       text,                               -- Pastor, Evangelista, Presbítero, Diácono, Auxiliar…
+  congregacao_id uuid references public.congregacoes(id) on delete set null, -- onde congrega
   ativo       boolean not null default true,      -- false = retirado da lista
   novo_em_ano int,                                -- ano em que entrou como novo
   observacao  text,
@@ -104,9 +107,9 @@ create table if not exists public.alocacoes (
   ano_id         int  not null references public.anos(id) on delete cascade,
   congregacao_id uuid not null references public.congregacoes(id) on delete cascade,
   pessoa_id      uuid references public.pessoas(id) on delete set null,
-  situacao       text not null default 'a_definir'
-                 check (situacao in ('a_definir', 'permanece', 'remanejado', 'novo',
-                                     'aguardando_ligacao', 'confirmado')),
+  -- aguardando = ainda sem decisão (Fica/Vaga) · vago = decidido que sai, aguardando dirigente
+  situacao       text not null default 'aguardando'
+                 check (situacao in ('aguardando', 'vago', 'permanece', 'remanejado', 'novo')),
   observacao     text,
   atualizado_em  timestamptz not null default now(),
   constraint alocacao_congregacao_unica unique (ano_id, congregacao_id),
@@ -117,7 +120,7 @@ create table if not exists public.alocacoes (
 create table if not exists public.departamentos (
   id         uuid primary key default gen_random_uuid(),
   nome       text not null,
-  tipo       text not null check (tipo in ('geral', 'local')),
+  tipo       text not null check (tipo in ('diretoria', 'geral', 'local')),
   ordem      int  not null default 0,
   ativo      boolean not null default true,
   pendente   boolean not null default false,
@@ -130,6 +133,7 @@ create table if not exists public.lideres (
   ano_id          int  not null references public.anos(id) on delete cascade,
   departamento_id uuid not null references public.departamentos(id) on delete cascade,
   nome            text not null,
+  pessoa_id       uuid references public.pessoas(id) on delete set null, -- se vier do banco de obreiros
   ordem           int  not null default 0,
   criado_em       timestamptz not null default now()
 );
@@ -154,6 +158,46 @@ create table if not exists public.backups (
   usuario   text,
   dados     jsonb not null
 );
+
+-- Acesso somente leitura por código (pastores que acompanham a reunião)
+create table if not exists public.acessos_leitura (
+  id            uuid primary key default gen_random_uuid(),
+  nome          text not null,
+  codigo        text not null unique,
+  ativo         boolean not null default true,
+  criado_em     timestamptz not null default now(),
+  ultimo_acesso timestamptz
+);
+create table if not exists public.acessos_tentativas (
+  id     bigserial primary key,
+  quando timestamptz not null default now(),
+  origem text,
+  ok     boolean not null default false
+);
+create index if not exists acessos_tentativas_idx on public.acessos_tentativas (origem, quando);
+
+-- ---------------------------------------------------------------------
+-- Atualização de bancos criados com versões anteriores deste arquivo
+-- (em banco novo estes comandos não mudam nada)
+-- ---------------------------------------------------------------------
+alter table public.pessoas add column if not exists nome_completo text;
+alter table public.pessoas add column if not exists cargo text;
+alter table public.pessoas add column if not exists congregacao_id uuid
+  references public.congregacoes(id) on delete set null;
+alter table public.lideres add column if not exists pessoa_id uuid
+  references public.pessoas(id) on delete set null;
+do $$
+begin
+  alter table public.alocacoes drop constraint if exists alocacoes_situacao_check;
+  update public.alocacoes set situacao = case when pessoa_id is null then 'aguardando' else 'permanece' end
+   where situacao not in ('aguardando', 'vago', 'permanece', 'remanejado', 'novo');
+  alter table public.alocacoes add constraint alocacoes_situacao_check
+    check (situacao in ('aguardando', 'vago', 'permanece', 'remanejado', 'novo'));
+  alter table public.alocacoes alter column situacao set default 'aguardando';
+  alter table public.departamentos drop constraint if exists departamentos_tipo_check;
+  alter table public.departamentos add constraint departamentos_tipo_check
+    check (tipo in ('diretoria', 'geral', 'local'));
+end $$;
 
 -- ---------------------------------------------------------------------
 -- Auditoria automática: quem alterou, o quê e quando
@@ -225,10 +269,14 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
--- REGRA CENTRAL: definir o dirigente de uma congregação
---  * nome já cadastrado  -> usa a pessoa (sai da congregação anterior, que fica vazia)
+-- REGRA CENTRAL: definir o dirigente de uma congregação (modelo Fica / Vaga)
+--  * o ano novo começa com todas as congregações "aguardando decisão"
+--  * nome já cadastrado  -> usa a pessoa (se já estava em outra congregação
+--    neste ano, sai de lá e aquela fica "vago")
+--  * se a pessoa era dirigente de outra congregação no ano anterior e lá
+--    ainda não houve decisão, aquela congregação fica "vago" automaticamente
 --  * nome não cadastrado -> cria pessoa nova (marcada como nova)
---  * dirigente que estava na congregação -> vai para o stand-by (continua cadastrado)
+--  * dirigente que estava na congregação -> volta para os disponíveis
 -- ---------------------------------------------------------------------
 create or replace function public.definir_dirigente(
   p_ano_id int, p_congregacao_id uuid, p_nome text, p_pessoa_id uuid default null)
@@ -243,6 +291,8 @@ declare
   v_origem    uuid;
   v_prev      int;
   v_situacao  text;
+  v_cong_prev uuid;
+  v_vagou     uuid;
 begin
   perform exigir_autorizacao();
   perform exigir_ano_aberto(p_ano_id);
@@ -273,19 +323,25 @@ begin
     return jsonb_build_object('pessoa_id', v_pessoa.id, 'nome', v_pessoa.nome, 'sem_mudanca', true);
   end if;
 
-  -- sai da congregação onde estava (que fica vazia)
-  update alocacoes set pessoa_id = null, situacao = 'a_definir'
+  -- sai da congregação onde estava neste ano (que fica vaga)
+  update alocacoes set pessoa_id = null, situacao = 'vago'
    where ano_id = p_ano_id and pessoa_id = v_pessoa.id
          and congregacao_id <> p_congregacao_id
   returning congregacao_id into v_origem;
 
   -- situação automática em relação ao ano anterior
   v_prev := ano_anterior_id(p_ano_id);
-  if exists (select 1 from alocacoes where ano_id = v_prev
-               and congregacao_id = p_congregacao_id and pessoa_id = v_pessoa.id) then
+  select congregacao_id into v_cong_prev from alocacoes
+   where ano_id = v_prev and pessoa_id = v_pessoa.id;
+  if v_cong_prev = p_congregacao_id then
     v_situacao := 'permanece';
-  elsif exists (select 1 from alocacoes where ano_id = v_prev and pessoa_id = v_pessoa.id) then
+  elsif v_cong_prev is not null then
     v_situacao := 'remanejado';
+    -- a congregação dele no ano anterior, se ainda aguardava decisão, fica vaga
+    update alocacoes set situacao = 'vago'
+     where ano_id = p_ano_id and congregacao_id = v_cong_prev
+           and pessoa_id is null and situacao = 'aguardando'
+    returning congregacao_id into v_vagou;
   else
     v_situacao := 'novo';
   end if;
@@ -301,9 +357,12 @@ begin
     'novo_cadastro', v_novo_cad,
     'situacao', v_situacao,
     'saiu_de', (select nome from congregacoes where id = v_origem),
+    'vagou', (select nome from congregacoes where id = v_vagou),
     'anterior', (select nome from pessoas where id = v_anterior));
 end $$;
 
+-- Botão "Vaga" (e o ✕ do dirigente escolhido): a congregação fica vaga,
+-- aguardando dirigente; quem estava nela volta para os disponíveis.
 create or replace function public.limpar_congregacao(p_ano_id int, p_congregacao_id uuid)
 returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -313,9 +372,58 @@ begin
   perform exigir_ano_aberto(p_ano_id);
   select pessoa_id into v_anterior from alocacoes
    where ano_id = p_ano_id and congregacao_id = p_congregacao_id for update;
-  update alocacoes set pessoa_id = null, situacao = 'a_definir'
-   where ano_id = p_ano_id and congregacao_id = p_congregacao_id;
+  insert into alocacoes (ano_id, congregacao_id, pessoa_id, situacao)
+  values (p_ano_id, p_congregacao_id, null, 'vago')
+  on conflict (ano_id, congregacao_id) do update set pessoa_id = null, situacao = 'vago';
   return jsonb_build_object('anterior', (select nome from pessoas where id = v_anterior));
+end $$;
+
+-- Botão "Fica": o dirigente do ano anterior continua na mesma congregação.
+create or replace function public.decidir_fica(p_ano_id int, p_congregacao_id uuid)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_prev int; v_p uuid; v_outra uuid; v_anterior uuid;
+begin
+  perform exigir_autorizacao();
+  perform exigir_ano_aberto(p_ano_id);
+  v_prev := ano_anterior_id(p_ano_id);
+  select pessoa_id into v_p from alocacoes where ano_id = v_prev and congregacao_id = p_congregacao_id;
+  if v_p is null then
+    raise exception 'Esta congregação não tinha dirigente no ano anterior.';
+  end if;
+  select congregacao_id into v_outra from alocacoes
+   where ano_id = p_ano_id and pessoa_id = v_p and congregacao_id <> p_congregacao_id;
+  if v_outra is not null then
+    raise exception '% já foi escolhido para %. Desfaça lá primeiro.',
+      (select nome from pessoas where id = v_p), (select nome from congregacoes where id = v_outra);
+  end if;
+  select pessoa_id into v_anterior from alocacoes
+   where ano_id = p_ano_id and congregacao_id = p_congregacao_id for update;
+  insert into alocacoes (ano_id, congregacao_id, pessoa_id, situacao)
+  values (p_ano_id, p_congregacao_id, v_p, 'permanece')
+  on conflict (ano_id, congregacao_id) do update set pessoa_id = excluded.pessoa_id, situacao = 'permanece';
+  return jsonb_build_object('nome', (select nome from pessoas where id = v_p),
+    'anterior', (select nome from pessoas where id = v_anterior and id <> v_p));
+end $$;
+
+-- "Desfazer" da tela: volta as congregações indicadas para como estavam.
+-- p_estado: [{"congregacao_id": "...", "pessoa_id": "..." ou null, "situacao": "..."}]
+create or replace function public.restaurar_alocacoes(p_ano_id int, p_estado jsonb)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform exigir_autorizacao();
+  perform exigir_ano_aberto(p_ano_id);
+  update alocacoes a set pessoa_id = null
+    from jsonb_to_recordset(p_estado) x(congregacao_id uuid, pessoa_id uuid, situacao text)
+   where a.ano_id = p_ano_id and a.congregacao_id = x.congregacao_id and a.pessoa_id is not null;
+  begin
+    update alocacoes a set pessoa_id = x.pessoa_id, situacao = x.situacao
+      from jsonb_to_recordset(p_estado) x(congregacao_id uuid, pessoa_id uuid, situacao text)
+     where a.ano_id = p_ano_id and a.congregacao_id = x.congregacao_id;
+  exception when unique_violation then
+    raise exception 'Não foi possível desfazer: um dos nomes já está em outra congregação neste ano.';
+  end;
 end $$;
 
 -- Cadastra (ou reativa) um nome na lista de espera, sem alocar
@@ -356,15 +464,15 @@ begin
   select id into v_base from anos where ano < p_ano order by ano desc limit 1;
   insert into anos (ano, data_culto, status) values (p_ano, p_data, 'aberto') returning id into v_novo;
 
-  -- parte da lista final do ano anterior como "dirigentes atuais"
+  -- todas as congregações começam "aguardando decisão" (Fica / Vaga);
+  -- os dirigentes do ano anterior aparecem ao lado para a decisão
   insert into alocacoes (ano_id, congregacao_id, pessoa_id, situacao)
-  select v_novo, c.id, a.pessoa_id, 'a_definir'
+  select v_novo, c.id, null, 'aguardando'
     from congregacoes c
-    left join alocacoes a on a.congregacao_id = c.id and a.ano_id = v_base
    where c.ativa;
 
-  insert into lideres (ano_id, departamento_id, nome, ordem)
-  select v_novo, l.departamento_id, l.nome, l.ordem
+  insert into lideres (ano_id, departamento_id, nome, pessoa_id, ordem)
+  select v_novo, l.departamento_id, l.nome, l.pessoa_id, l.ordem
     from lideres l join departamentos d on d.id = l.departamento_id and d.ativo
    where l.ano_id = v_base;
 
@@ -418,7 +526,8 @@ end $$;
 
 -- ---------------------------------------------------------------------
 -- Importação da lista inicial (congregações + dirigentes atuais)
--- p_linhas: [{"congregacao": "...", "dirigente": "...", "area": "..."}]
+-- p_linhas: [{"congregacao": "...", "dirigente": "...", "area": "...",
+--             "cargo": "...", "nome_completo": "..."}]  (cargo e nome completo opcionais)
 -- ---------------------------------------------------------------------
 create or replace function public.importar_lista(p_ano_id int, p_linhas jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -446,12 +555,19 @@ begin
     if v_nome <> '' then
       select id into v_p from pessoas where nome_norm = normalizar(v_nome);
       if v_p is null then
-        insert into pessoas (nome) values (v_nome) returning id into v_p;
+        insert into pessoas (nome, nome_completo, cargo)
+        values (v_nome, nullif(limpar_nome(r ->> 'nome_completo'), ''), nullif(limpar_nome(r ->> 'cargo'), ''))
+        returning id into v_p;
+      else
+        update pessoas set
+          nome_completo = coalesce(nullif(limpar_nome(r ->> 'nome_completo'), ''), nome_completo),
+          cargo = coalesce(nullif(limpar_nome(r ->> 'cargo'), ''), cargo)
+         where id = v_p;
       end if;
       update alocacoes set pessoa_id = null where ano_id = p_ano_id and pessoa_id = v_p;
     end if;
     insert into alocacoes (ano_id, congregacao_id, pessoa_id, situacao)
-    values (p_ano_id, v_c, v_p, case when v_p is null then 'a_definir' else 'confirmado' end)
+    values (p_ano_id, v_c, v_p, case when v_p is null then 'aguardando' else 'permanece' end)
     on conflict (ano_id, congregacao_id)
     do update set pessoa_id = excluded.pessoa_id, situacao = excluded.situacao;
     v_n := v_n + 1;
@@ -474,6 +590,116 @@ begin
   perform importar_lista(v_base, p_linhas);
   perform fechar_ano(v_base);
   return abrir_ano(p_ano_novo, p_data);
+end $$;
+
+-- Banco de obreiros (com ou sem congregação dirigida)
+-- p_linhas: [{"nome": "...", "nome_completo": "...", "cargo": "...", "congregacao": "..."}]
+-- "congregacao" é onde o obreiro congrega (opcional). Nomes já cadastrados são atualizados.
+create or replace function public.importar_obreiros(p_linhas jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  r jsonb; v_nome text; v_p uuid; v_c uuid; v_novos int := 0; v_atual int := 0; v_ano int;
+begin
+  perform exigir_autorizacao();
+  select ano into v_ano from anos where status = 'aberto' order by ano desc limit 1;
+  for r in select * from jsonb_array_elements(p_linhas) loop
+    v_nome := limpar_nome(r ->> 'nome');
+    continue when v_nome = '';
+    v_c := null;
+    if nullif(limpar_nome(r ->> 'congregacao'), '') is not null then
+      select id into v_c from congregacoes where normalizar(nome) = normalizar(r ->> 'congregacao') limit 1;
+    end if;
+    select id into v_p from pessoas where nome_norm = normalizar(v_nome);
+    if v_p is null then
+      insert into pessoas (nome, nome_completo, cargo, congregacao_id)
+      values (v_nome, nullif(limpar_nome(r ->> 'nome_completo'), ''), nullif(limpar_nome(r ->> 'cargo'), ''), v_c);
+      v_novos := v_novos + 1;
+    else
+      update pessoas set
+        nome_completo = coalesce(nullif(limpar_nome(r ->> 'nome_completo'), ''), nome_completo),
+        cargo = coalesce(nullif(limpar_nome(r ->> 'cargo'), ''), cargo),
+        congregacao_id = coalesce(v_c, congregacao_id),
+        ativo = true
+       where id = v_p;
+      v_atual := v_atual + 1;
+    end if;
+  end loop;
+  return jsonb_build_object('novos', v_novos, 'atualizados', v_atual);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- Acesso somente leitura por código (sem e-mail e sem senha)
+-- O editor cria um código para cada pastor; o pastor digita o código na
+-- tela de entrada e acompanha tudo ao vivo, sem poder alterar nada.
+-- ---------------------------------------------------------------------
+create or replace function public.criar_acesso(p_nome text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_alfa text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   -- sem 0/O, 1/I/L
+  v_cod text; b bytea; i int; v_id uuid; v_nome text := limpar_nome(p_nome);
+begin
+  perform exigir_autorizacao();
+  if v_nome = '' then raise exception 'Informe o nome do pastor.'; end if;
+  loop
+    b := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
+    v_cod := '';
+    foreach i in array array[0, 1, 2, 3, 4, 5, 10, 11] loop   -- bytes aleatórios do UUID
+      v_cod := v_cod || substr(v_alfa, (get_byte(b, i) % 31) + 1, 1);
+    end loop;
+    exit when not exists (select 1 from acessos_leitura where codigo = v_cod);
+  end loop;
+  insert into acessos_leitura (nome, codigo) values (v_nome, v_cod) returning id into v_id;
+  return jsonb_build_object('id', v_id, 'nome', v_nome, 'codigo', v_cod);
+end $$;
+
+-- Chamado pelo aparelho do pastor (sem login). Devolve os dados só com código válido.
+-- p_versao: versão que o aparelho já tem; se nada mudou, devolve só a versão.
+create or replace function public.leitura_dados(p_codigo text, p_versao bigint default null)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_cod text := upper(regexp_replace(coalesce(p_codigo, ''), '[^A-Za-z0-9]', '', 'g'));
+  v_acesso acessos_leitura%rowtype;
+  v_origem text;
+  v_versao bigint;
+begin
+  begin
+    v_origem := split_part(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-forwarded-for', ',', 1);
+  exception when others then v_origem := null;
+  end;
+  v_origem := coalesce(nullif(trim(v_origem), ''), 'desconhecida');
+
+  -- proteção contra tentativas em série
+  if (select count(*) from acessos_tentativas
+       where origem = v_origem and not ok and quando > now() - interval '15 minutes') >= 10 then
+    return jsonb_build_object('erro', 'Muitas tentativas com código errado. Aguarde 15 minutos e tente de novo.');
+  end if;
+
+  select * into v_acesso from acessos_leitura where codigo = v_cod and ativo;
+  if v_acesso.id is null then
+    insert into acessos_tentativas (origem, ok) values (v_origem, false);
+    delete from acessos_tentativas where quando < now() - interval '1 day';
+    return jsonb_build_object('erro', 'Código inválido ou cancelado.', 'invalido', true);
+  end if;
+  if v_acesso.ultimo_acesso is null or v_acesso.ultimo_acesso < now() - interval '5 minutes' then
+    update acessos_leitura set ultimo_acesso = now() where id = v_acesso.id;
+  end if;
+
+  select coalesce(max(id), 0) into v_versao from auditoria;
+  if p_versao is not null and p_versao = v_versao then
+    return jsonb_build_object('versao', v_versao, 'nome', v_acesso.nome, 'sem_mudanca', true);
+  end if;
+  return jsonb_build_object(
+    'versao', v_versao,
+    'nome', v_acesso.nome,
+    'db', jsonb_build_object(
+      'configuracoes', (select to_jsonb(t) from configuracoes t where id = 1),
+      'anos',          (select coalesce(jsonb_agg(to_jsonb(t) order by ano), '[]') from anos t),
+      'congregacoes',  (select coalesce(jsonb_agg(to_jsonb(t) order by ordem), '[]') from congregacoes t),
+      'pessoas',       (select coalesce(jsonb_agg(to_jsonb(t) - 'nome_norm' order by nome), '[]') from pessoas t),
+      'alocacoes',     (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from alocacoes t),
+      'departamentos', (select coalesce(jsonb_agg(to_jsonb(t) order by tipo, ordem), '[]') from departamentos t),
+      'lideres',       (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from lideres t)));
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -538,8 +764,8 @@ begin
 
   insert into anos select * from jsonb_populate_recordset(null::anos, p_dados -> 'anos');
   insert into congregacoes select * from jsonb_populate_recordset(null::congregacoes, p_dados -> 'congregacoes');
-  insert into pessoas (id, nome, ativo, novo_em_ano, observacao, criado_em)
-    select id, nome, ativo, novo_em_ano, observacao, criado_em
+  insert into pessoas (id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em)
+    select id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em
       from jsonb_populate_recordset(null::pessoas, p_dados -> 'pessoas');
   insert into alocacoes select * from jsonb_populate_recordset(null::alocacoes, p_dados -> 'alocacoes');
   insert into departamentos select * from jsonb_populate_recordset(null::departamentos, p_dados -> 'departamentos');
@@ -607,12 +833,14 @@ do $$
 declare t text;
 begin
   foreach t in array array['usuarios_autorizados','configuracoes','anos','congregacoes',
-                           'pessoas','alocacoes','departamentos','lideres','auditoria','backups'] loop
+                           'pessoas','alocacoes','departamentos','lideres','auditoria','backups',
+                           'acessos_leitura','acessos_tentativas'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists somente_autorizados on public.%I', t);
   end loop;
+  -- acessos_tentativas: sem política = ninguém lê pela API (só as funções do sistema)
   foreach t in array array['configuracoes','anos','congregacoes','pessoas',
-                           'alocacoes','departamentos','lideres'] loop
+                           'alocacoes','departamentos','lideres','acessos_leitura'] loop
     execute format('create policy somente_autorizados on public.%I for all to authenticated
                     using (public.autorizado()) with check (public.autorizado())', t);
   end loop;
@@ -629,7 +857,9 @@ revoke all on all sequences in schema public from anon;
 revoke execute on all functions in schema public from anon, public;
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.configuracoes, public.anos, public.congregacoes,
-  public.pessoas, public.alocacoes, public.departamentos, public.lideres to authenticated;
+  public.pessoas, public.alocacoes, public.departamentos, public.lideres,
+  public.acessos_leitura to authenticated;
+revoke all on public.acessos_tentativas from authenticated;
 grant select on public.auditoria, public.backups, public.usuarios_autorizados to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 grant execute on all functions in schema public to authenticated;
@@ -641,6 +871,8 @@ revoke execute on function public.registrar_auditoria() from authenticated;
 revoke execute on function public.tocar_atualizado() from authenticated;
 revoke execute on function public.exigir_ano_aberto(int) from authenticated;
 revoke execute on function public.colunas_editaveis(text) from authenticated;
+-- única função liberada para quem não fez login: valida o código e devolve os dados
+grant execute on function public.leitura_dados(text, bigint) to anon, authenticated;
 -- caminho de busca fixo nas funções utilitárias
 alter function public.normalizar(text) set search_path = public;
 alter function public.limpar_nome(text) set search_path = public;

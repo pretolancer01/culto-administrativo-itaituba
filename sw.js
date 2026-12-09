@@ -1,9 +1,9 @@
 // Mantém o sistema abrindo mesmo com a internet oscilando.
 // Arquivos do próprio site: tenta a rede primeiro (para receber atualizações) e usa a cópia guardada se cair.
 // Dados do banco (Supabase) NÃO passam por aqui.
-const CACHE = 'culto-adm-v1';
+const CACHE = 'culto-adm-v2';
 const ARQUIVOS = ['./', 'index.html', 'css/app.css', 'css/print.css', 'js/app.js', 'js/logic.js', 'js/store.js',
-  'js/print.js', 'js/backend-supabase.js', 'js/backend-demo.js', 'vendor/supabase.js', 'config.js', 'icone.svg', 'manifest.webmanifest'];
+  'js/print.js', 'js/backend-supabase.js', 'js/backend-demo.js', 'vendor/supabase.js', 'config.js', 'img/logo.png', 'img/icone-192.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));

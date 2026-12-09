@@ -15,25 +15,23 @@
   line-height: 1.35;
 }
 
-/* Timbrado */
-.timbre { display: flex; align-items: center; gap: 14px; padding-bottom: 8px; border-bottom: 2.5px solid #1d3557; }
-.timbre-logo { height: 70px; width: auto; max-width: 120px; object-fit: contain; }
-.timbre-texto { flex: 1; text-align: center; }
-.timbre-logo + .timbre-texto { padding-right: 70px; } /* mantém o nome centralizado */
-.timbre-igreja { font-size: 17pt; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: #1d3557; }
-.timbre-sub { font-size: 11pt; font-style: italic; color: #333; }
-.timbre-cidade { font-size: 10.5pt; color: #444; margin-top: 2px; }
-.timbre::after { content: ""; }
+/* Timbrado (dourado/bronze, como o papel oficial — sem endereço) */
+.timbre { display: flex; align-items: center; gap: 14px; padding-bottom: 6px; }
+.timbre-logo { height: 20mm; width: auto; object-fit: contain; }
+.timbre-texto { flex: 1; text-align: right; }
+.timbre-sub { font-size: 11pt; font-style: italic; color: #784301; }
+.timbre-faixa { height: 5px; border-radius: 3px; background: linear-gradient(90deg, #784301, #a66c14 40%, #e7c48e 100%);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .doc-titulo { text-align: center; margin: 14px 0 10px; }
-.doc-titulo h1 { font-size: 24pt; margin: 0; letter-spacing: .08em; text-transform: uppercase; color: #1d3557; font-weight: 700; }
-.doc-titulo p { margin: 2px 0 0; font-size: 13pt; color: #333; }
+.doc-titulo h1 { font-size: 24pt; margin: 0; letter-spacing: .08em; text-transform: uppercase; color: #784301; font-weight: 700; }
+.doc-titulo p { margin: 2px 0 0; font-size: 13pt; color: #5a3a10; }
 
 /* Seções */
 .secao { margin-top: 14px; }
-.secao h2 { font-size: 15pt; text-transform: uppercase; letter-spacing: .06em; color: #fff; background: #1d3557;
+.secao h2 { font-size: 15pt; text-transform: uppercase; letter-spacing: .06em; color: #fff; background: linear-gradient(90deg, #784301, #a66c14);
   padding: 4px 10px; margin: 0 0 8px; border-radius: 3px; break-after: avoid; page-break-after: avoid;
   -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.grupo h3 { font-size: 13pt; color: #8a6420; margin: 10px 0 4px; border-bottom: 1px solid #d9c9a3; break-after: avoid; page-break-after: avoid; }
+.grupo h3 { font-size: 13pt; color: #a66c14; margin: 10px 0 4px; border-bottom: 1px solid #e7c48e; break-after: avoid; page-break-after: avoid; }
 
 /* Linha: número · congregação (negrito) ........ dirigente */
 .item { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; break-inside: avoid; page-break-inside: avoid; }

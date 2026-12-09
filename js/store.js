@@ -29,7 +29,7 @@ export class Store {
   async iniciar() {
     const cache = lerJSON(CACHE);
     if (cache) { this.db = cache; this.reaplicarFila(); this.escolherAno(); this.avisar({ tipo: 'dados' }); }
-    this.backend.aoMudar(() => this.agendarRecarga());
+    this.backend.aoMudar(() => this.agendarRecarga(), e => this.tratarErroLeitura(e));
     await this.sincronizar();
   }
 
@@ -43,7 +43,16 @@ export class Store {
   get ano() { return this.db.anos.find(a => a.id === this.anoId) || null; }
 
   // Executa uma alteração. Devolve o resultado calculado localmente (para mensagens na tela).
+  get somenteLeitura() { return this.backend.papel === 'leitura'; }
+
+  // acesso por código cancelado (ou erro no modo leitura)
+  tratarErroLeitura(e) {
+    if (e.revogado) this.avisar({ tipo: 'revogado', mensagem: e.message });
+    else if (e.rede) this.definirStatus('offline');
+  }
+
   acao(op) {
+    if (this.somenteLeitura) throw new Error('Modo leitura: só o editor pode alterar.');
     op = { ...op, _id: Date.now() + Math.random() };
     const resultado = aplicar(this.db, op);   // lança erro se a regra não permitir
     this.fila.push(op);
@@ -55,6 +64,7 @@ export class Store {
 
   // Operações que só fazem sentido com internet (fechar ano, restaurar backup...)
   async acaoOnline(op) {
+    if (this.somenteLeitura) throw new Error('Modo leitura: só o editor pode alterar.');
     if (this.fila.length) await this.sincronizar();
     if (this.fila.length) throw new Error('Há alterações ainda não enviadas. Aguarde a internet voltar.');
     const r = await this.backend.executar(op);
@@ -100,6 +110,7 @@ export class Store {
       this.definirStatus(this.fila.length ? 'sincronizando' : 'online');
       this.avisar({ tipo: 'dados' });
     } catch (e) {
+      if (e.revogado) return this.avisar({ tipo: 'revogado', mensagem: e.message });
       this.definirStatus(e.rede ? 'offline' : 'erro');
       if (!e.rede) this.avisar({ tipo: 'erro', mensagem: e.message });
     }

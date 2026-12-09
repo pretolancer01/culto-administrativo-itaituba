@@ -3,8 +3,9 @@ import { criarBackendSupabase } from './backend-supabase.js';
 import { criarBackendDemo } from './backend-demo.js';
 import { montarDocumento, imprimir, dataPorExtenso } from './print.js';
 import {
-  SITUACOES, normalizar, limparNome, uuid, porId, congregacoesAtivas, departamentosAtivos,
-  anosOrdenados, anoAnterior, alocacao, alocacaoDaPessoa, lideresDe, sugestoes, resumo, lerListaTexto,
+  SITUACOES, CARGOS, sigla, nomeComCargo, nomeLider, normalizar, limparNome, uuid, porId, congregacoesAtivas,
+  departamentosAtivos, anosOrdenados, anoAnterior, alocacao, alocacaoDaPessoa, lideresDe, sugestoes, resumo,
+  lerListaTexto, obreiros, situacaoObreiro, dirigenteAnterior, pessoaPorNome,
 } from './logic.js';
 
 // ======================================================== utilidades
@@ -12,6 +13,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const dataHora = iso => iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+const fmtCodigo = c => String(c || '').replace(/^(.{4})(.+)$/, '$1-$2');
 
 function toast(msg, { erro = false, acao = null, tempo = 6000 } = {}) {
   const el = document.createElement('div');
@@ -50,19 +52,27 @@ function baixar(nome, conteudo, tipo = 'application/json') {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+const opcoesCargo = (atual = '') => `<option value="">— sem cargo —</option>${CARGOS.map(c =>
+  `<option value="${h(c.nome)}" ${normalizar(c.nome) === normalizar(atual) ? 'selected' : ''}>${h(c.nome)}</option>`).join('')}`;
+const opcoesCongregacao = (atual = '') => `<option value="">— não informada —</option>${congregacoesAtivas(store.db).map(c =>
+  `<option value="${c.id}" ${c.id === atual ? 'selected' : ''}>${h(c.nome)}</option>`).join('')}`;
+const tagCargo = p => p?.cargo ? `<span class="cargo">${h(p.cargo)}</span>` : '';
+
 // ======================================================== inicialização
 const CFG = window.CONFIG || {};
 const backend = CFG.demo ? criarBackendDemo() : (CFG.supabaseUrl && CFG.supabaseKey ? criarBackendSupabase(CFG) : null);
 let store = null;
-let usuario = null;
+let usuario = null;          // { papel: 'editor', email } ou { papel: 'leitura', nome }
 let aba = (location.hash.slice(1) || 'resumo');
-const ui = { busca: '', filtro: 'todas', editarDeps: false, novosLideres: new Set(), historico: null, backups: null };
+const ui = { busca: '', filtro: 'todas', editarDeps: false, novosLideres: new Set(), historico: null, backups: null,
+             acessos: null, obBusca: '', obCargo: '', obSituacao: '' };
+const leitura = () => usuario?.papel === 'leitura';
 
 async function iniciar() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (!backend) {
     mostrarLogin('O sistema ainda não foi configurado (falta o arquivo config.js). Veja o README.');
-    $('#form-login button[type=submit]').disabled = true;
+    $$('#tela-login button[type=submit]').forEach(b => { b.disabled = true; });
     return;
   }
   if (CFG.demo) $('#login-modo').textContent = 'Modo demonstração: dados fictícios, senha demo1234.';
@@ -84,11 +94,26 @@ $('#form-login').addEventListener('submit', async e => {
   catch (err) { $('#login-erro').textContent = err.rede ? 'Sem internet para entrar. Verifique a conexão.' : err.message; }
   finally { btn.disabled = false; }
 });
+$('#form-codigo').addEventListener('submit', async e => {
+  e.preventDefault();
+  const cod = new FormData(e.target).get('codigo');
+  const btn = $('button[type=submit]', e.target);
+  btn.disabled = true; $('#login-erro').textContent = '';
+  try { usuario = await backend.entrarCodigo(cod); abrirSistema(); }
+  catch (err) { $('#login-erro').textContent = err.rede ? 'Sem internet para entrar. Verifique a conexão.' : err.message; }
+  finally { btn.disabled = false; }
+});
 $('#esqueci').addEventListener('click', async () => {
   const email = $('#form-login [name=email]').value.trim();
   if (!email) { $('#login-erro').textContent = 'Digite seu e-mail acima e clique de novo.'; return; }
   try { await backend.recuperarSenha(email); $('#login-erro').textContent = 'Se o e-mail estiver cadastrado, você vai receber um link para criar nova senha.'; }
   catch (err) { $('#login-erro').textContent = err.message; }
+});
+$('#trocar-entrada').addEventListener('click', () => {
+  const cod = $('#form-codigo').hidden;
+  $('#form-codigo').hidden = !cod; $('#form-login').hidden = cod;
+  $('#trocar-entrada').textContent = cod ? 'Sou o editor: entrar com e-mail e senha' : 'Sou pastor: entrar com código de acesso';
+  $('#login-erro').textContent = '';
 });
 
 async function abrirSistema() {
@@ -99,21 +124,34 @@ async function abrirSistema() {
     }
   } catch (e) { if (!e.rede) return mostrarLogin(e.message); }
   $('#tela-login').hidden = true; $('#tela-app').hidden = false;
+  document.body.classList.toggle('modo-leitura', leitura());
+  $('#selo-leitura').hidden = !leitura();
+  if (leitura()) $('#selo-leitura').textContent = `Modo leitura${usuario.nome ? ' · ' + usuario.nome : ''}`;
   store = new Store(backend);
   store.ouvir(ev => {
     if (ev.tipo === 'erro') toast(ev.mensagem, { erro: true, tempo: 9000 });
     if (ev.tipo === 'status') renderStatus();
     if (ev.tipo === 'dados') agendarRender();
+    if (ev.tipo === 'revogado') encerrarLeitura(ev.mensagem);
   });
   renderStatus(); render();
   await store.iniciar();
+}
+
+async function encerrarLeitura(msg) {
+  sessionStorage.setItem('culto-adm-aviso', msg || 'Acesso encerrado.');
+  await backend.sair(); store?.limparAparelho();
+  location.hash = ''; location.reload();
+}
+if (sessionStorage.getItem('culto-adm-aviso')) {
+  setTimeout(() => { $('#login-erro').textContent = sessionStorage.getItem('culto-adm-aviso'); sessionStorage.removeItem('culto-adm-aviso'); }, 300);
 }
 
 // ======================================================== estrutura geral
 $('#abas').addEventListener('click', e => {
   const b = e.target.closest('button[data-aba]'); if (!b) return;
   aba = b.dataset.aba; history.replaceState(null, '', '#' + aba);
-  ui.historico = null; ui.backups = null;
+  ui.historico = null; ui.backups = null; ui.acessos = null;
   render(); window.scrollTo(0, 0);
 });
 $('#seletor-ano').addEventListener('change', e => store.mudarAno(Number(e.target.value)));
@@ -128,12 +166,13 @@ function imprimirBranco(mostrarAtual) { if (store?.ano) imprimir(montarDocumento
 function renderStatus() {
   const el = $('#status'); if (!el || !store) return;
   const n = store.fila.length;
-  const txt = { online: '● Sincronizado', sincronizando: `↻ Enviando${n ? ` (${n})` : ''}`,
+  const txt = { online: leitura() ? '● Ao vivo' : '● Sincronizado', sincronizando: `↻ Enviando${n ? ` (${n})` : ''}`,
     offline: `⚠ Sem internet${n ? ` · ${n} pendente${n > 1 ? 's' : ''}` : ''}`, erro: '⚠ Erro', carregando: '… Carregando' }[store.status];
   el.textContent = txt; el.className = 'status ' + store.status;
 }
 
 const anoFechado = () => store.ano?.status !== 'aberto';
+const bloqueado = () => leitura() || anoFechado();
 
 // Junta várias mudanças seguidas numa só atualização de tela (depois que o foco já mudou)
 let renderPendente = false;
@@ -146,13 +185,13 @@ function agendarRender() {
 function render() {
   if (!store) return;
   const db = store.db;
-  // seletor de ano
   const sel = $('#seletor-ano');
   sel.innerHTML = anosOrdenados(db).map(a => `<option value="${a.id}" ${a.id === store.anoId ? 'selected' : ''}>${a.ano}${a.status === 'fechado' ? ' (fechado)' : ''}</option>`).join('');
   sel.hidden = !db.anos.length;
   const aviso = $('#aviso-ano');
   aviso.hidden = !(store.ano && anoFechado());
-  if (store.ano && anoFechado()) aviso.textContent = `O ano ${store.ano.ano} está fechado: somente consulta. Para alterar, reabra em Mais → Ano.`;
+  document.body.classList.toggle('ano-fechado', !aviso.hidden);
+  if (store.ano && anoFechado()) aviso.textContent = `O ano ${store.ano.ano} está fechado: somente consulta.${leitura() ? '' : ' Para alterar, reabra em Mais → Ano.'}`;
   $$('#abas button').forEach(b => b.classList.toggle('ativa', b.dataset.aba === aba));
 
   // guarda o campo em edição para não atrapalhar quem está digitando
@@ -163,7 +202,7 @@ function render() {
 
   const c = $('#conteudo');
   if (!db.anos.length && aba !== 'mais') c.innerHTML = telaPrimeiroUso();
-  else c.innerHTML = ({ resumo: telaResumo, congregacoes: telaCongregacoes, standby: telaStandby,
+  else c.innerHTML = ({ resumo: telaResumo, congregacoes: telaCongregacoes, obreiros: telaObreiros,
     departamentos: telaDepartamentos, mais: telaMais }[aba] || telaResumo)();
 
   if (foco) {
@@ -174,10 +213,11 @@ function render() {
       if (foco.lista) abrirSugestoes(el);
     }
   }
-  if (aba === 'mais') carregarListasMais();
+  if (aba === 'mais' && !leitura()) carregarListasMais();
 }
 
 function telaPrimeiroUso() {
+  if (leitura()) return `<h2 class="titulo">Aguardando dados</h2><div class="cartao"><p>O editor ainda não cadastrou as congregações.</p></div>`;
   return `<h2 class="titulo">Bem-vindo</h2>
   <div class="cartao"><p>O banco ainda está vazio. Faça a <b>configuração inicial</b> em <b>Mais → Configuração inicial</b>:
   cole a lista das congregações com os dirigentes atuais e o sistema prepara o próximo culto administrativo.</p>
@@ -190,128 +230,191 @@ function telaResumo() {
   if (!ano) return '';
   const r = resumo(db, ano.id);
   const prev = anoAnterior(db, ano.id);
-  const pct = r.total ? Math.round(r.definidas.length / r.total * 100) : 0;
-  const item = (l) => `<li><span><b>${h(l.congregacao.nome)}</b></span><span>${l.pessoa ? h(l.pessoa.nome) : '<span class="vazio">vazia</span>'}</span></li>`;
-  const aguardando = r.porSituacao.aguardando_ligacao;
+  const decididas = r.total - r.aguardando.length;
+  const pct = r.total ? Math.round(decididas / r.total * 100) : 0;
+  const item = l => `<li><span><b>${h(l.congregacao.nome)}</b></span><span class="dica">${l.anterior ? h(nomeComCargo(l.anterior)) : ''}</span></li>`;
+  const pessoaCong = l => `<li><span>${h(nomeComCargo(l.pessoa))}</span><small class="dica">${h(l.congregacao.nome)}</small></li>`;
   return `
   <h2 class="titulo">Culto Administrativo ${ano.ano}${ano.data_culto ? ` · ${h(dataPorExtenso(ano.data_culto))}` : ''}</h2>
   ${r.duplicados.length ? `<div class="alerta-caixa">⚠ Atenção: o mesmo nome aparece em mais de um lugar:
      ${r.duplicados.map(d => `<br>• <b>${h(d.nome)}</b> em ${h(d.congregacoes.join(' e '))}`).join('')}</div>` : ''}
   <div class="numeros">
-    <button class="numero" data-ir="congregacoes" data-filtro="com"><b>${r.comDirigente.length}<small style="font-size:1rem;color:var(--suave)">/${r.total}</small></b><span>com dirigente</span></button>
-    <button class="numero ${r.vazias.length ? 'alerta' : ''}" data-ir="congregacoes" data-filtro="vazias"><b>${r.vazias.length}</b><span>vazias</span></button>
-    <button class="numero" data-ir="standby"><b>${r.standby.length}</b><span>em stand-by</span></button>
-    <button class="numero" data-ir="congregacoes" data-filtro="novos"><b>${r.novos.length}</b><span>novos dirigentes</span></button>
+    <button class="numero n-aguardando" data-ir="congregacoes" data-filtro="aguardando"><b>${r.aguardando.length}</b><span>aguardando decisão</span></button>
+    <button class="numero n-fica" data-ir="congregacoes" data-filtro="fica"><b>${r.fica.length}</b><span>ficam</span></button>
+    <button class="numero n-vago" data-ir="congregacoes" data-filtro="vagas"><b>${r.vagas.length}</b><span>vagas sem dirigente</span></button>
+    <button class="numero n-novo" data-ir="congregacoes" data-filtro="novos"><b>${r.novos.length + r.remanejados.length}</b><span>novos e remanejados</span></button>
   </div>
   <div class="cartao">
-    <div style="display:flex;justify-content:space-between"><b>Andamento</b><span>${r.definidas.length} de ${r.total} definidas (${pct}%)</span></div>
+    <div style="display:flex;justify-content:space-between;gap:.5rem"><b>Andamento</b><span>${decididas} de ${r.total} decididas (${pct}%) · ${r.comDirigente.length} com dirigente</span></div>
     <div class="barra"><div style="width:${pct}%"></div></div>
-    <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.5rem">
-      ${Object.entries(SITUACOES).map(([k, v]) => `<span class="sit sit-${k}">${v}: ${r.porSituacao[k].length}</span>`).join('')}
-    </div>
   </div>
   <div class="colunas">
-    <div class="cartao"><h3 class="subtitulo" style="margin-top:0">Ficaram de fora ${prev ? `(eram dirigentes em ${prev.ano})` : ''} · ${r.ficaramDeFora.length}</h3>
-      ${r.ficaramDeFora.length ? `<ul class="lista-nomes">${r.ficaramDeFora.map(p => {
-        const al = prev ? alocacaoDaPessoa(db, prev.id, p.id) : null;
-        return `<li><span>${h(p.nome)}</span><small class="dica">${h(porId(db.congregacoes, al?.congregacao_id)?.nome || '')}</small></li>`; }).join('')}</ul>` : '<p class="vazio">Ninguém.</p>'}
+    <div class="cartao"><h3 class="subtitulo" style="margin-top:0">Vagas sem dirigente · ${r.vagas.length}</h3>
+      ${r.vagas.length ? `<ul class="lista-nomes">${r.vagas.map(item).join('')}</ul>` : '<p class="vazio">Nenhuma.</p>'}
     </div>
     <div class="cartao"><h3 class="subtitulo" style="margin-top:0">Novos dirigentes · ${r.novos.length}</h3>
-      ${r.novos.length ? `<ul class="lista-nomes">${r.novos.map(l => `<li><span>${h(l.pessoa.nome)}</span><small class="dica">${h(l.congregacao.nome)} · <span class="sit sit-${l.alocacao.situacao}">${SITUACOES[l.alocacao.situacao]}</span></small></li>`).join('')}</ul>` : '<p class="vazio">Nenhum ainda.</p>'}
+      ${r.novos.length ? `<ul class="lista-nomes">${r.novos.map(pessoaCong).join('')}</ul>` : '<p class="vazio">Nenhum ainda.</p>'}
     </div>
-    <div class="cartao"><h3 class="subtitulo" style="margin-top:0">Congregações vazias · ${r.vazias.length}</h3>
-      ${r.vazias.length ? `<ul class="lista-nomes">${r.vazias.map(item).join('')}</ul>` : '<p class="vazio">Nenhuma. 🎉</p>'}
+    <div class="cartao"><h3 class="subtitulo" style="margin-top:0">Remanejados · ${r.remanejados.length}</h3>
+      ${r.remanejados.length ? `<ul class="lista-nomes">${r.remanejados.map(pessoaCong).join('')}</ul>` : '<p class="vazio">Nenhum ainda.</p>'}
     </div>
-    <div class="cartao"><h3 class="subtitulo" style="margin-top:0">Aguardando ligação · ${aguardando.length}</h3>
-      ${aguardando.length ? `<ul class="lista-nomes">${aguardando.map(item).join('')}</ul>` : '<p class="vazio">Ninguém.</p>'}
+    <div class="cartao"><h3 class="subtitulo" style="margin-top:0">Saíram ${prev ? `(eram dirigentes em ${prev.ano})` : ''} · ${r.sairam.length}</h3>
+      ${r.sairam.length ? `<ul class="lista-nomes">${r.sairam.map(s => `<li><span>${h(nomeComCargo(s.pessoa))}</span><small class="dica">estava em ${h(s.congregacao.nome)}</small></li>`).join('')}</ul>` : '<p class="vazio">Ninguém.</p>'}
     </div>
   </div>`;
 }
 
-// ======================================================== CONGREGAÇÕES
+// ======================================================== CONGREGAÇÕES (Fica / Vaga)
+const areasDe = linhas => [...new Set(linhas.map(l => l.congregacao.area || 'Sem área'))]
+  .sort((a, b) => (a === 'Sem área') - (b === 'Sem área') || a.localeCompare(b, 'pt-BR', { numeric: true }));
+
+function trocarArea(delta) {
+  const areas = areasDe(resumo(store.db, store.anoId).linhas);
+  const i = areas.indexOf(ui.area);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= areas.length) return;
+  ui.area = areas[j]; render();
+  requestAnimationFrame(() => $('.aba-area.ativa')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
+}
+
 function telaCongregacoes() {
   const db = store.db, ano = store.ano;
   if (!ano) return '';
   const r = resumo(db, ano.id);
   const prev = anoAnterior(db, ano.id);
-  const dirigiuAntes = new Set(prev ? db.alocacoes.filter(a => a.ano_id === prev.id && a.pessoa_id).map(a => a.pessoa_id) : []);
   const busca = normalizar(ui.busca);
   const numero = new Map(r.linhas.map((l, i) => [l.congregacao.id, i + 1]));
-  let linhas = r.linhas.filter(l => {
-    if (busca && !normalizar(l.congregacao.nome + ' ' + (l.pessoa?.nome || '') + ' ' + (l.congregacao.area || '')).includes(busca)) return false;
-    const sit = l.pessoa ? l.alocacao.situacao : 'a_definir';
+  const linhas = r.linhas.filter(l => {
+    if (busca && !normalizar([l.congregacao.nome, l.pessoa?.nome, l.pessoa?.nome_completo, l.anterior?.nome, l.anterior?.nome_completo, l.congregacao.area].join(' ')).includes(busca)) return false;
     switch (ui.filtro) {
-      case 'vazias': return !l.pessoa;
-      case 'com': return !!l.pessoa;
-      case 'a_definir': return sit === 'a_definir';
-      case 'aguardando_ligacao': return l.pessoa && sit === 'aguardando_ligacao';
-      case 'novos': return l.pessoa && !dirigiuAntes.has(l.pessoa.id);
+      case 'aguardando': return l.situacao === 'aguardando';
+      case 'vagas': return l.situacao === 'vago';
+      case 'fica': return l.situacao === 'permanece';
+      case 'novos': return l.situacao === 'novo' || l.situacao === 'remanejado';
       default: return true;
     }
   });
-  const filtros = [['todas', 'Todas'], ['vazias', 'Vazias'], ['a_definir', 'A definir'], ['aguardando_ligacao', 'Aguardando ligação'], ['novos', 'Novos'], ['com', 'Com dirigente']];
-  const card = l => {
-    const c = l.congregacao, p = l.pessoa, al = l.alocacao;
-    const sit = p ? al.situacao : 'a_definir';
-    const prevAl = prev ? alocacao(db, prev.id, c.id) : null;
-    const prevNome = prevAl?.pessoa_id ? porId(db.pessoas, prevAl.pessoa_id)?.nome : '';
-    const mesmo = p && prevAl?.pessoa_id === p.id;
-    const fechado = anoFechado();
-    return `<div class="cong s-${sit} ${p ? '' : 'vazia'} ${ui.destaque === c.id ? 'destaque' : ''}" data-cong="${c.id}" id="cong-${c.id}">
-      <div class="cong-cab"><span class="cong-num">${numero.get(c.id)}.</span><span class="cong-nome">${h(c.nome)}</span>${c.area ? `<span class="tag">${h(c.area)}</span>` : ''}</div>
-      ${prev ? `<div class="cong-ant">Em ${prev.ano}: ${prevNome ? h(prevNome) : '<i>vazia</i>'}</div>` : ''}
-      <div class="cong-linha">
-        <div class="ac"><input class="in-dirigente" data-foco="cong-${c.id}" data-cong="${c.id}" value="${h(p?.nome || '')}"
-          placeholder="Nome do dirigente" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" ${fechado ? 'disabled' : ''}
-          aria-label="Dirigente de ${h(c.nome)}"></div>
-        <button class="btn btn-icone" data-acao="limpar" data-cong="${c.id}" title="Limpar: o dirigente volta para o stand-by" ${!p || fechado ? 'disabled' : ''}>✕</button>
-      </div>
-      <div class="cong-rodape">
-        <select data-acao="situacao" data-cong="${c.id}" ${!p || fechado ? 'disabled' : ''} aria-label="Situação">
-          ${Object.entries(SITUACOES).map(([k, v]) => `<option value="${k}" ${k === sit ? 'selected' : ''}>${v}</option>`).join('')}
-        </select>
-        ${mesmo && sit === 'a_definir' && !fechado ? `<button class="btn btn-peq" data-acao="permanece" data-cong="${c.id}">✓ Permanece</button>` : ''}
-        ${p && !dirigiuAntes.has(p.id) ? '<span class="tag tag-novo">NOVO</span>' : ''}
-      </div>
-    </div>`;
-  };
-  let corpo;
-  if (r.linhas.some(l => l.congregacao.area) && !busca) {
-    const grupos = new Map();
-    for (const l of linhas) { const k = l.congregacao.area || 'Sem área'; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(l); }
-    corpo = [...grupos.entries()].sort((a, b) => (a[0] === 'Sem área') - (b[0] === 'Sem área') || a[0].localeCompare(b[0], 'pt-BR', { numeric: true }))
-      .map(([k, ls]) => `<div class="area-titulo">${h(k)}</div><div class="congs">${ls.map(card).join('')}</div>`).join('');
+  const filtros = [['todas', 'Todas'], ['aguardando', 'Aguardando decisão'], ['vagas', 'Vagas'], ['fica', 'Ficam'], ['novos', 'Novos e remanejados']];
+  const card = l => cartaoCongregacao(l, numero.get(l.congregacao.id), prev, ano);
+  // Áreas em abas (uma área por vez; tocar ou arrastar para o lado troca de área).
+  // Com a busca preenchida, procura em todas as áreas.
+  const areas = areasDe(r.linhas);
+  let corpo, abasArea = '';
+  if (areas.length > 1 && !busca) {
+    if (!areas.includes(ui.area)) ui.area = areas[0];
+    const conta = a => linhas.filter(l => (l.congregacao.area || 'Sem área') === a).length;
+    abasArea = `<div class="abas-area" role="tablist">${areas.map(a => `<button role="tab" class="aba-area ${a === ui.area ? 'ativa' : ''}" data-area="${h(a)}" aria-selected="${a === ui.area}">${h(a)} <span class="conta">${conta(a)}</span></button>`).join('')}</div>`;
+    const daArea = linhas.filter(l => (l.congregacao.area || 'Sem área') === ui.area);
+    corpo = daArea.length ? `<div class="congs" id="congs-area">${daArea.map(card).join('')}</div>`
+      : '<p class="vazio">Nenhuma congregação desta área neste filtro.</p>';
+    if (!linhas.length) corpo = '';
   } else corpo = `<div class="congs">${linhas.map(card).join('')}</div>`;
   return `
-  <h2 class="titulo">Congregações <small class="dica">${r.comDirigente.length}/${r.total} com dirigente · ${r.vazias.length} vazias</small></h2>
+  <h2 class="titulo">Congregações <small class="dica">${r.total - r.aguardando.length}/${r.total} decididas · ${r.vagas.length} vagas</small></h2>
   <div class="filtros">
-    <input type="search" id="busca" data-foco="busca" placeholder="Buscar congregação ou dirigente…" value="${h(ui.busca)}">
+    <input type="search" id="busca" data-foco="busca" placeholder="Buscar congregação ou dirigente (todas as áreas)…" value="${h(ui.busca)}">
   </div>
-  <div class="chips" style="margin-bottom:.8rem">${filtros.map(([k, v]) => `<button class="chip ${ui.filtro === k ? 'ativo' : ''}" data-filtro-chip="${k}">${v}</button>`).join('')}</div>
+  <div class="chips" style="margin-bottom:.6rem">${filtros.map(([k, v]) => `<button class="chip ${ui.filtro === k ? 'ativo' : ''}" data-filtro-chip="${k}">${v}</button>`).join('')}</div>
+  ${abasArea}
   ${linhas.length ? corpo : '<p class="vazio">Nenhuma congregação neste filtro.</p>'}
-  <p class="dica" style="margin-top:1rem">Digite o nome e escolha na lista. Se o nome não existir, ele é cadastrado como <b>novo dirigente</b>.
-  Quem estava na congregação vai para o <b>stand-by</b>. Escolher alguém que já está em outra congregação tira ele de lá.</p>`;
+  ${bloqueado() ? '' : `<p class="dica" style="margin-top:1rem"><b>Fica</b>: o dirigente de ${prev?.ano ?? 'antes'} continua. <b>Vaga</b>: a congregação aguarda novo dirigente e o antigo volta para os disponíveis.
+  Na vaga, digite o nome e escolha na lista; nome que não existe é cadastrado como <b>novo</b>. Toda ação tem <b>Desfazer</b>.</p>`}`;
 }
 
-// --- autocomplete de dirigentes
+function cartaoCongregacao(l, num, prev, ano) {
+  const c = l.congregacao, p = l.pessoa, ant = l.anterior, sit = l.situacao;
+  const trava = bloqueado();
+  const vagaAtiva = sit === 'vago' || ((sit === 'novo' || sit === 'remanejado') && ant && (!p || p.id !== ant.id));
+  const origemPrev = sit === 'remanejado' && prev && p ? porId(store.db.congregacoes, alocacaoDaPessoa(store.db, prev.id, p.id)?.congregacao_id)?.nome : null;
+  let depois;
+  if (p && sit === 'permanece') depois = `<div class="dest dest-fica"><span class="dest-rot">✓ Fica</span><b>${h(nomeComCargo(p))}</b></div>`;
+  else if (p) depois = `<div class="dest dest-novo"><span class="dest-rot">${sit === 'novo' ? '★ Novo dirigente' : '↔ Remanejado' + (origemPrev ? ' de ' + h(origemPrev) : '')}</span>
+      <div class="dest-linha"><b>${h(nomeComCargo(p))}</b>${trava ? '' : `<button class="btn btn-icone btn-peq" data-acao="limpar" data-cong="${c.id}" title="Tirar este nome: a congregação volta a ficar vaga">✕</button>`}</div></div>`;
+  else if (sit === 'vago' || !ant) depois = `<div class="dest dest-vago"><span class="dest-rot">${sit === 'vago' ? '● Vago — aguardando dirigente' : '● Sem dirigente'}</span>
+      ${trava ? '' : `<div class="ac"><input class="in-dirigente" data-foco="cong-${c.id}" data-cong="${c.id}" value=""
+        placeholder="Escolher dirigente…" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next"
+        aria-label="Dirigente de ${h(c.nome)}"></div>`}</div>`;
+  else depois = `<div class="dest dest-aguardando"><span class="dest-rot">Aguardando decisão</span></div>`;
+  return `<div class="cong s-${sit} ${ui.destaque === c.id ? 'destaque' : ''}" data-cong="${c.id}" id="cong-${c.id}">
+    <div class="cong-cab"><span class="cong-num">${num}.</span><span class="cong-nome">${h(c.nome)}</span></div>
+    <div class="cong-grade">
+      <div class="cong-col">
+        <div class="cong-ano">${prev ? prev.ano : 'Antes'}</div>
+        <div class="cong-pessoa">${ant ? `${h(nomeComCargo(ant))}` : '<i class="dica">sem dirigente</i>'}</div>
+        ${ant && !trava ? `<div class="decisao">
+          <button class="btn-decisao fica ${sit === 'permanece' ? 'ativo' : ''}" data-acao="fica" data-cong="${c.id}" ${sit === 'permanece' ? 'aria-pressed="true"' : ''}>Fica</button>
+          <button class="btn-decisao vaga ${vagaAtiva ? 'ativo' : ''}" data-acao="vaga" data-cong="${c.id}" ${vagaAtiva ? 'aria-pressed="true"' : ''}>Vaga</button>
+        </div>` : ''}
+      </div>
+      <div class="cong-col cong-novo-ano">
+        <div class="cong-ano">${ano.ano}</div>
+        ${depois}
+      </div>
+    </div>
+  </div>`;
+}
+
+// --- Desfazer: guarda como estavam as congregações e volta tudo de uma vez
+function fotoAno() {
+  return store.db.alocacoes.filter(a => a.ano_id === store.anoId)
+    .map(a => ({ congregacao_id: a.congregacao_id, pessoa_id: a.pessoa_id || null, situacao: a.situacao }));
+}
+function comDesfazer(op, mensagem) {
+  const anoId = store.anoId;
+  const antes = fotoAno();
+  let r;
+  try { r = store.acao(op); } catch (e) { toast(e.message, { erro: true }); return null; }
+  if (r?.sem_mudanca) return r;
+  const depois = new Map(fotoAno().map(x => [x.congregacao_id, x]));
+  const mudou = antes.filter(x => { const d = depois.get(x.congregacao_id); return !d || d.pessoa_id !== x.pessoa_id || d.situacao !== x.situacao; });
+  const congsNovas = [...depois.values()].filter(d => !antes.some(x => x.congregacao_id === d.congregacao_id))
+    .map(d => ({ congregacao_id: d.congregacao_id, pessoa_id: null, situacao: 'aguardando' }));
+  const estado = [...mudou, ...congsNovas];
+  if (estado.length) toast(mensagem(r), { tempo: 9000, acao: { rotulo: 'Desfazer', fn: () => {
+    try {
+      store.acao({ tipo: 'rpc', fn: 'restaurar_alocacoes', args: { p_ano_id: anoId, p_estado: estado } });
+      toast('Alteração desfeita.' + (r?.novo_cadastro ? ` “${r.nome}” continua cadastrado; remova na aba Obreiros se foi engano.` : ''));
+    } catch (e) { toast(e.message, { erro: true }); }
+  } } });
+  return r;
+}
+
+function destacar(congId) {
+  ui.destaque = congId;
+  setTimeout(() => { if (ui.destaque === congId) ui.destaque = null; }, 1500);
+}
+
+function decidirFica(congId) {
+  const cong = porId(store.db.congregacoes, congId)?.nome;
+  comDesfazer({ tipo: 'rpc', fn: 'decidir_fica', args: { p_ano_id: store.anoId, p_congregacao_id: congId } },
+    r => `${r.nome} fica em ${cong}.` + (r.anterior ? ` ${r.anterior} voltou para os disponíveis.` : ''));
+  destacar(congId);
+}
+function decidirVaga(congId) {
+  const cong = porId(store.db.congregacoes, congId)?.nome;
+  comDesfazer({ tipo: 'rpc', fn: 'limpar_congregacao', args: { p_ano_id: store.anoId, p_congregacao_id: congId } },
+    r => `${cong} ficou vaga.` + (r.anterior ? ` ${r.anterior} voltou para os disponíveis.` : ''));
+  destacar(congId);
+}
+
+// --- autocomplete de dirigentes (só quem ainda não é dirigente no ano novo)
 let ac = null; // { input, itens, sel }
 function abrirSugestoes(input) {
   fecharSugestoes();
   const texto = input.value;
-  const congId = input.dataset.cong;
   const lista = sugestoes(store.db, store.anoId, texto);
+  const exatoNoBanco = pessoaPorNome(store.db, texto);
   const exato = lista.find(s => normalizar(s.pessoa.nome) === normalizar(texto));
-  const itens = lista.map(s => ({ tipo: 'pessoa', pessoa: s.pessoa, congregacao: s.congregacao }));
-  if (limparNome(texto) && !exato) itens.push({ tipo: 'novo', nome: limparNome(texto) });
+  const itens = lista.map(s => ({ tipo: 'pessoa', pessoa: s.pessoa, aguardaEm: s.aguardaEm }));
+  if (limparNome(texto) && !exatoNoBanco) itens.push({ tipo: 'novo', nome: limparNome(texto) });
   if (!itens.length) return;
-  // Enter escolhe o nome idêntico; senão a primeira sugestão; sem sugestões, cadastra novo
   const sel = exato ? itens.findIndex(i => i.pessoa === exato.pessoa) : 0;
   const ul = document.createElement('ul');
   ul.className = 'ac-lista'; ul.setAttribute('role', 'listbox');
   ul.innerHTML = itens.map((it, i) => it.tipo === 'novo'
-    ? `<li class="novo ${i === sel ? 'sel' : ''}" data-i="${i}">＋ Novo dirigente: “${h(it.nome)}”</li>`
-    : `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><span>${h(it.pessoa.nome)}</span><small>${
-        it.congregacao ? (it.congregacao.id === congId ? 'nesta congregação' : 'em ' + h(it.congregacao.nome)) : (it.pessoa.ativo === false ? 'retirado da lista' : 'stand-by')}</small></li>`).join('');
+    ? `<li class="novo ${i === sel ? 'sel' : ''}" data-i="${i}">＋ Novo obreiro: “${h(it.nome)}”</li>`
+    : `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><span>${h(nomeComCargo(it.pessoa))}${it.pessoa.nome_completo && normalizar(it.pessoa.nome_completo) !== normalizar(it.pessoa.nome) ? `<br><small class="dica">${h(it.pessoa.nome_completo)}</small>` : ''}</span><small>${
+        it.aguardaEm ? 'aguarda decisão em ' + h(it.aguardaEm.nome) : (it.pessoa.ativo === false ? 'retirado da lista' : 'disponível')}</small></li>`).join('');
   ul.addEventListener('mousedown', e => e.preventDefault());
   ul.addEventListener('click', e => { const li = e.target.closest('li'); if (li) escolher(input, itens[+li.dataset.i]); });
   input.parentElement.append(ul);
@@ -331,60 +434,45 @@ function escolher(input, item) {
   if (!item) return;
   const pessoaId = item.tipo === 'pessoa' ? item.pessoa.id : null;
   const nome = item.tipo === 'pessoa' ? item.pessoa.nome : item.nome;
-  const todos = $$('.in-dirigente');
-  const prox = todos[todos.indexOf(input) + 1];
-  input.value = nome;
+  input.value = '';
   input.blur();
   definirDirigente(congId, nome, pessoaId);
-  // passa para a próxima congregação (agiliza a digitação no computador)
-  if (prox && matchMedia('(min-width: 820px)').matches) { prox.focus(); prox.select(); }
+  // passa para a próxima vaga (agiliza a digitação no computador)
+  requestAnimationFrame(() => {
+    const prox = $$('.in-dirigente').find(i => i.dataset.cong !== congId);
+    if (prox && matchMedia('(min-width: 900px) and (hover: hover)').matches) prox.focus();
+  });
 }
 
 function definirDirigente(congId, nome, pessoaId) {
-  const db = store.db, anoId = store.anoId;
-  const antes = alocacao(db, anoId, congId)?.pessoa_id || null;
-  const pessoaAntes = pessoaId || db.pessoas.find(p => normalizar(p.nome) === normalizar(nome))?.id;
-  const origem = pessoaAntes ? alocacaoDaPessoa(db, anoId, pessoaAntes)?.congregacao_id : null;
-  let r;
-  try { r = store.acao({ tipo: 'rpc', fn: 'definir_dirigente', args: { p_ano_id: anoId, p_congregacao_id: congId, p_nome: nome, p_pessoa_id: pessoaId } }); }
-  catch (e) { return toast(e.message, { erro: true }); }
-  if (r?.sem_mudanca) return;
-  const cong = porId(db.congregacoes, congId)?.nome;
-  const partes = [`${r.nome} → ${cong}`];
-  if (r.novo_cadastro) partes.push('cadastrado como NOVO dirigente');
-  if (r.saiu_de) partes.push(`saiu de ${r.saiu_de} (ficou vazia)`);
-  if (r.anterior) partes.push(`${r.anterior} foi para o stand-by`);
-  toast(partes.join(' · '), { tempo: 8000, acao: { rotulo: 'Desfazer', fn: () => {
-    const pid = alocacao(store.db, anoId, congId)?.pessoa_id;
-    try {
-      if (origem && origem !== congId && pid) store.acao({ tipo: 'rpc', fn: 'definir_dirigente', args: { p_ano_id: anoId, p_congregacao_id: origem, p_nome: r.nome, p_pessoa_id: pid } });
-      if (antes) {
-        const pa = porId(store.db.pessoas, antes);
-        store.acao({ tipo: 'rpc', fn: 'definir_dirigente', args: { p_ano_id: anoId, p_congregacao_id: congId, p_nome: pa?.nome, p_pessoa_id: antes } });
-      } else store.acao({ tipo: 'rpc', fn: 'limpar_congregacao', args: { p_ano_id: anoId, p_congregacao_id: congId } });
-      toast('Alteração desfeita.' + (r.novo_cadastro ? ` “${r.nome}” continua no stand-by; remova lá se foi engano.` : ''));
-    } catch (e) { toast(e.message, { erro: true }); }
-  } } });
-  ui.destaque = congId;
-  setTimeout(() => { if (ui.destaque === congId) ui.destaque = null; }, 1500);
+  const cong = porId(store.db.congregacoes, congId)?.nome;
+  comDesfazer({ tipo: 'rpc', fn: 'definir_dirigente', args: { p_ano_id: store.anoId, p_congregacao_id: congId, p_nome: nome, p_pessoa_id: pessoaId } },
+    r => {
+      const partes = [`${r.nome} → ${cong}`];
+      if (r.novo_cadastro) partes.push('cadastrado como NOVO');
+      if (r.saiu_de) partes.push(`saiu de ${r.saiu_de} (ficou vaga)`);
+      if (r.vagou) partes.push(`${r.vagou} ficou vaga`);
+      if (r.anterior) partes.push(`${r.anterior} voltou para os disponíveis`);
+      return partes.join(' · ');
+    });
+  destacar(congId);
 }
 
 const conteudo = $('#conteudo');
-conteudo.addEventListener('focusin', e => { if (e.target.matches('.in-dirigente')) { e.target.select(); } });
 conteudo.addEventListener('input', e => {
   if (e.target.matches('.in-dirigente')) abrirSugestoes(e.target);
   if (e.target.id === 'busca') { ui.busca = e.target.value; render(); }
+  if (e.target.id === 'busca-obreiro') { ui.obBusca = e.target.value; render(); }
 });
 conteudo.addEventListener('keydown', e => {
   const t = e.target;
   if (!t.matches('.in-dirigente')) return;
   if (e.key === 'ArrowDown') { e.preventDefault(); ac ? moverSel(1) : abrirSugestoes(t); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); moverSel(-1); }
-  else if (e.key === 'Escape') { fecharSugestoes(); restaurarCampo(t); }
+  else if (e.key === 'Escape') { fecharSugestoes(); t.value = ''; }
   else if (e.key === 'Enter') {
     e.preventDefault();
-    const atual = porId(store.db.pessoas, alocacao(store.db, store.anoId, t.dataset.cong)?.pessoa_id || '')?.nome || '';
-    if (!limparNome(t.value)) { if (atual) acaoLimpar(t.dataset.cong); return; }
+    if (!limparNome(t.value)) return;
     if (!ac) abrirSugestoes(t);
     if (ac && ac.sel >= 0) escolher(t, ac.itens[ac.sel]);
   }
@@ -392,97 +480,117 @@ conteudo.addEventListener('keydown', e => {
 conteudo.addEventListener('focusout', e => {
   if (e.target.matches('.in-dirigente')) setTimeout(() => {
     if (!e.target.isConnected || document.activeElement === e.target) return;
-    fecharSugestoes(); restaurarCampo(e.target);
+    fecharSugestoes();
+    // sair do campo sem escolher na lista não grava nada
+    if (limparNome(e.target.value)) toast('Nome não confirmado. Para gravar, escolha na lista ou pressione Enter.', { tempo: 4000 });
+    e.target.value = '';
   }, 150);
   if (e.target.matches('.in-lider')) salvarLider(e.target);
 });
-// sair do campo sem confirmar não altera nada: o campo volta ao valor gravado
-function restaurarCampo(input) {
-  const p = alocacao(store.db, store.anoId, input.dataset.cong)?.pessoa_id;
-  const nome = p ? porId(store.db.pessoas, p)?.nome : '';
-  if (input.value !== nome) {
-    if (limparNome(input.value)) toast('Nome não confirmado. Para gravar, escolha na lista ou pressione Enter.', { tempo: 4000 });
-    input.value = nome || '';
-  }
-}
-
-function acaoLimpar(congId) {
-  try {
-    const r = store.acao({ tipo: 'rpc', fn: 'limpar_congregacao', args: { p_ano_id: store.anoId, p_congregacao_id: congId } });
-    const anterior = r?.anterior;
-    if (anterior) toast(`${anterior} voltou para o stand-by.`, { acao: { rotulo: 'Desfazer', fn: () => {
-      const p = store.db.pessoas.find(x => x.nome === anterior);
-      definirDirigente(congId, anterior, p?.id);
-    } } });
-  } catch (e) { toast(e.message, { erro: true }); }
-}
 
 conteudo.addEventListener('change', e => {
   const t = e.target;
-  if (t.matches('select[data-acao=situacao]')) {
-    const al = alocacao(store.db, store.anoId, t.dataset.cong);
-    if (al) store.acao({ tipo: 'update', tabela: 'alocacoes', id: al.id, patch: { situacao: t.value } });
-  }
+  if (t.id === 'filtro-cargo') { ui.obCargo = t.value; render(); }
+  if (t.id === 'filtro-situacao') { ui.obSituacao = t.value; render(); }
   if (t.dataset.campo) salvarCampo(t);
 });
 
 conteudo.addEventListener('click', async e => {
-  const t = e.target.closest('[data-acao], [data-ir], [data-filtro-chip]');
+  const t = e.target.closest('[data-acao], [data-ir], [data-filtro-chip], [data-cargo-chip], [data-area]');
   if (!t) return;
   if (t.dataset.ir) {
     aba = t.dataset.ir; if (t.dataset.filtro) ui.filtro = t.dataset.filtro;
     history.replaceState(null, '', '#' + aba); render(); window.scrollTo(0, 0); return;
   }
   if (t.dataset.filtroChip) { ui.filtro = t.dataset.filtroChip; render(); return; }
+  if (t.dataset.area) { ui.area = t.dataset.area; render(); requestAnimationFrame(() => $('.aba-area.ativa')?.scrollIntoView({ inline: 'center', block: 'nearest' })); return; }
+  if (t.dataset.cargoChip != null) { ui.obCargo = t.dataset.cargoChip; render(); return; }
   const fn = ACOES[t.dataset.acao];
   if (fn) { try { await fn(t); } catch (err) { toast(err.message, { erro: true }); } }
 });
 
-// ======================================================== STAND-BY
-function telaStandby() {
+// arrastar a lista para o lado troca de área (celular e tablet)
+let toque = null;
+conteudo.addEventListener('touchstart', e => {
+  if (aba !== 'congregacoes' || e.touches.length !== 1 || e.target.closest('input, .ac-lista, .abas-area, .chips')) { toque = null; return; }
+  toque = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+}, { passive: true });
+conteudo.addEventListener('touchend', e => {
+  if (!toque) return;
+  const dx = e.changedTouches[0].clientX - toque.x, dy = e.changedTouches[0].clientY - toque.y;
+  if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 2 && Date.now() - toque.t < 700) trocarArea(dx < 0 ? 1 : -1);
+  toque = null;
+}, { passive: true });
+
+// ======================================================== OBREIROS
+function telaObreiros() {
   const db = store.db, ano = store.ano;
   if (!ano) return '';
-  const r = resumo(db, ano.id);
-  const prev = anoAnterior(db, ano.id);
+  const lista = obreiros(db, ano.id, { busca: ui.obBusca, cargo: ui.obCargo, situacao: ui.obSituacao });
+  const total = db.pessoas.filter(p => p.ativo !== false).length;
+  const porCargo = new Map();
+  for (const p of db.pessoas.filter(p => p.ativo !== false)) porCargo.set(p.cargo || '', (porCargo.get(p.cargo || '') || 0) + 1);
   const retirados = db.pessoas.filter(p => p.ativo === false).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-  const fechado = anoFechado();
-  const linha = (p, extra = '') => `<li><span>${h(p.nome)} ${p.novo_em_ano && p.novo_em_ano === ano.ano ? '<span class="tag tag-novo">novo cadastro</span>' : ''}
-      ${p.observacao ? `<br><small class="dica">${h(p.observacao)}</small>` : ''}${extra}</span>
-    <span class="grupo-btn" style="margin:0;flex-wrap:nowrap">
-      ${fechado ? '' : `<button class="btn btn-peq" data-acao="alocar" data-pessoa="${p.id}">Colocar em…</button>`}
-      <button class="btn btn-peq btn-icone" data-acao="editar-pessoa" data-pessoa="${p.id}" title="Corrigir nome / observação">✎</button>
-    </span></li>`;
+  const LIMITE = 150;
+  const trava = bloqueado();
+  const linha = o => {
+    const p = o.pessoa;
+    const onde = porId(db.congregacoes, p.congregacao_id)?.nome;
+    const sits = [];
+    if (o.dirigente) sits.push(`<span class="sit sit-${alocacaoDaPessoa(db, ano.id, p.id)?.situacao}">Dirigente: ${h(o.dirigente.nome)}</span>`);
+    if (o.aguardaEm) sits.push(`<span class="sit sit-aguardando">Aguarda decisão em ${h(o.aguardaEm.nome)}</span>`);
+    if (o.lider.length) sits.push(`<span class="sit sit-lider">Líder: ${h(o.lider.map(d => d.nome).join(', '))}</span>`);
+    if (!sits.length) sits.push('<span class="sit sit-livre">Disponível</span>');
+    return `<li class="obreiro"><div class="obreiro-info">
+        <div><b>${h(p.nome)}</b> ${tagCargo(p)}</div>
+        <small class="dica">${[p.nome_completo && normalizar(p.nome_completo) !== normalizar(p.nome) ? h(p.nome_completo) : '', onde ? 'congrega em ' + h(onde) : ''].filter(Boolean).join(' · ')}</small>
+        <div class="obreiro-sits">${sits.join(' ')}</div>
+      </div>
+      ${leitura() ? '' : `<span class="grupo-btn" style="margin:0;flex-wrap:nowrap">
+        ${!trava && !o.dirigente ? `<button class="btn btn-peq" data-acao="alocar" data-pessoa="${p.id}">Colocar em…</button>` : ''}
+        <button class="btn btn-peq btn-icone" data-acao="editar-pessoa" data-pessoa="${p.id}" title="Editar cadastro e cargo">✎</button>
+      </span>`}</li>`;
+  };
   return `
-  <h2 class="titulo">Stand-by e lista de espera</h2>
-  ${fechado ? '' : `<form class="cartao" id="form-espera">
-    <b>Cadastrar na lista de espera</b>
-    <p class="dica" style="margin:.2rem 0 .4rem">Obreiros observados pelo pastor presidente que ainda não foram alocados.</p>
-    <div class="cong-linha"><input name="nome" placeholder="Nome do obreiro" required autocapitalize="words">
-      <button class="btn btn-primario">Adicionar</button></div>
-    <input name="obs" placeholder="Observação (opcional)" style="margin-top:.4rem">
-  </form>`}
-  <div class="colunas">
-    <div class="cartao"><h3 class="subtitulo" style="margin-top:0">Ficaram de fora ${prev ? `(eram dirigentes em ${prev.ano})` : ''} · ${r.ficaramDeFora.length}</h3>
-      ${r.ficaramDeFora.length ? `<ul class="lista-nomes">${r.ficaramDeFora.map(p => {
-        const al = alocacaoDaPessoa(db, prev.id, p.id);
-        return linha(p, `<br><small class="dica">estava em ${h(porId(db.congregacoes, al?.congregacao_id)?.nome || '')}</small>`); }).join('')}</ul>` : '<p class="vazio">Ninguém.</p>'}
-    </div>
-    <div class="cartao"><h3 class="subtitulo" style="margin-top:0">Lista de espera · ${r.listaEspera.length}</h3>
-      ${r.listaEspera.length ? `<ul class="lista-nomes">${r.listaEspera.map(p => linha(p)).join('')}</ul>` : '<p class="vazio">Ninguém.</p>'}
-    </div>
+  <h2 class="titulo">Obreiros <small class="dica">${total} no banco</small></h2>
+  <div class="filtros">
+    <input type="search" id="busca-obreiro" data-foco="busca-obreiro" placeholder="Buscar pelo nome…" value="${h(ui.obBusca)}">
+    <select id="filtro-situacao" aria-label="Situação no ano" style="flex:0 1 230px">
+      ${[['', 'Todas as situações'], ['disponivel', 'Disponíveis'], ['aguardando', 'Aguardando decisão'], ['dirigente', `Dirigentes em ${ano.ano}`], ['lider', 'Líderes de departamento']]
+        .map(([k, v]) => `<option value="${k}" ${ui.obSituacao === k ? 'selected' : ''}>${v}</option>`).join('')}
+    </select>
   </div>
-  ${retirados.length ? `<details class="cartao"><summary>Retirados da lista (${retirados.length})</summary>
-    <ul class="lista-nomes">${retirados.map(p => `<li><span>${h(p.nome)}</span><button class="btn btn-peq" data-acao="reativar" data-pessoa="${p.id}">Voltar para a espera</button></li>`).join('')}</ul></details>` : ''}`;
+  <div class="chips" style="margin-bottom:.8rem">
+    <button class="chip ${!ui.obCargo ? 'ativo' : ''}" data-cargo-chip="">Todos</button>
+    ${CARGOS.map(c => `<button class="chip ${ui.obCargo === c.nome ? 'ativo' : ''}" data-cargo-chip="${h(c.nome)}">${h(c.nome)} · ${porCargo.get(c.nome) || 0}</button>`).join('')}
+  </div>
+  ${leitura() ? '' : `<details class="cartao" ${db.pessoas.length ? '' : 'open'}><summary><b>＋ Cadastrar obreiro</b></summary>
+    <form id="form-obreiro" class="form-obreiro">
+      <label>Nome (como aparece na lista) <input name="nome" required autocapitalize="words"></label>
+      <label>Nome completo (opcional) <input name="nome_completo" autocapitalize="words"></label>
+      <div class="colunas">
+        <label>Cargo <select name="cargo">${opcoesCargo()}</select></label>
+        <label>Congrega em <select name="congregacao_id">${opcoesCongregacao()}</select></label>
+      </div>
+      <button class="btn btn-primario" style="margin-top:.6rem">Cadastrar</button>
+    </form></details>`}
+  <div class="cartao">
+    <p class="dica" style="margin-top:0">${lista.length} obreiro${lista.length === 1 ? '' : 's'} neste filtro${lista.length > LIMITE ? ` · mostrando ${LIMITE}; use a busca para achar os demais` : ''}.</p>
+    ${lista.length ? `<ul class="lista-nomes lista-obreiros">${lista.slice(0, LIMITE).map(linha).join('')}</ul>` : '<p class="vazio">Ninguém neste filtro.</p>'}
+  </div>
+  ${retirados.length && !leitura() ? `<details class="cartao"><summary>Retirados da lista (${retirados.length})</summary>
+    <ul class="lista-nomes">${retirados.map(p => `<li><span>${h(p.nome)} ${tagCargo(p)}</span><button class="btn btn-peq" data-acao="reativar" data-pessoa="${p.id}">Voltar para a lista</button></li>`).join('')}</ul></details>` : ''}`;
 }
 
 conteudo.addEventListener('submit', e => {
   e.preventDefault();
   const f = e.target;
-  if (f.id === 'form-espera') {
+  if (f.id === 'form-obreiro') {
     const d = Object.fromEntries(new FormData(f));
     try {
-      const r = store.acao({ tipo: 'rpc', fn: 'adicionar_espera', args: { p_nome: d.nome, p_observacao: d.obs || null } });
-      toast(r?.ja_existia ? `${r.nome} já estava cadastrado.` : `${r?.nome} entrou na lista de espera.`);
+      store.acao({ tipo: 'upsert', tabela: 'pessoas', linha: { id: uuid(), nome: limparNome(d.nome), nome_completo: limparNome(d.nome_completo) || null,
+        cargo: d.cargo || null, congregacao_id: d.congregacao_id || null, ativo: true, novo_em_ano: store.ano?.ano ?? null, observacao: null } });
+      toast(`${limparNome(d.nome)} cadastrado.`);
     } catch (err) { toast(err.message, { erro: true }); }
   }
   if (f.id === 'form-inicial') configuracaoInicial(f);
@@ -492,12 +600,14 @@ conteudo.addEventListener('submit', e => {
 });
 
 // ======================================================== DEPARTAMENTOS
+const TIPOS_DEP = [['diretoria', 'Diretoria Geral'], ['geral', 'Departamentos Gerais'], ['local', 'Templo Central']];
 function telaDepartamentos() {
   const db = store.db, ano = store.ano;
   if (!ano) return '';
-  const fechado = anoFechado();
+  const trava = bloqueado();
   const bloco = (tipo, titulo) => {
     const deps = departamentosAtivos(db, tipo);
+    if (!deps.length && !ui.editarDeps) return '';
     return `<h3 class="subtitulo">${titulo}</h3>
     ${deps.map((d, i) => {
       const ls = lideresDe(db, ano.id, d.id);
@@ -512,43 +622,54 @@ function telaDepartamentos() {
         <label style="display:flex;align-items:center;gap:.4rem;color:var(--tinta)"><input type="checkbox" style="width:auto;min-height:0" data-campo="dep-pendente" data-id="${d.id}" ${d.pendente ? 'checked' : ''}> Item pendente (a confirmar)</label>
         <input data-campo="dep-obs" data-id="${d.id}" value="${h(d.observacao || '')}" placeholder="Observação (ex.: composição a confirmar)">
       </div>`;
+      if (trava) return `<div class="dep">
+        <div class="dep-cab"><span class="dep-nome">${h(d.nome)}</span>${d.pendente ? '<span class="sit sit-vago">pendente</span>' : ''}</div>
+        ${ls.length ? ls.map(l => `<div class="dep-leitura">${h(nomeLider(db, l))}</div>`).join('') : '<div class="dep-leitura vazio">a definir</div>'}
+      </div>`;
       return `<div class="dep">
-        <div class="dep-cab"><span class="dep-nome">${h(d.nome)}</span>${d.pendente ? '<span class="sit sit-novo">pendente</span>' : ''}
+        <div class="dep-cab"><span class="dep-nome">${h(d.nome)}</span>${d.pendente ? '<span class="sit sit-vago">pendente</span>' : ''}
           <small class="dica">${ls.length} líder${ls.length === 1 ? '' : 'es'}</small></div>
         ${d.pendente && d.observacao ? `<div class="dep-pend">${h(d.observacao)}</div>` : ''}
-        ${ls.map(l => `<div class="dep-lider"><input class="in-lider" data-foco="lider-${l.id}" data-lider="${l.id}" data-dep="${d.id}" value="${h(l.nome)}" ${fechado ? 'disabled' : ''} autocapitalize="words" aria-label="Líder de ${h(d.nome)}">
-           ${fechado ? '' : `<button class="btn btn-icone" data-acao="lider-remover" data-lider="${l.id}" title="Remover líder">✕</button>`}</div>`).join('')}
-        ${extra && !fechado ? `<div class="dep-lider"><input class="in-lider" data-foco="novo-${d.id}" data-dep="${d.id}" placeholder="Nome do líder" autocapitalize="words" aria-label="Novo líder de ${h(d.nome)}"></div>` : ''}
-        ${!extra && !fechado ? `<button class="btn btn-peq" data-acao="lider-mais" data-dep="${d.id}">＋ Adicionar líder</button>` : ''}
+        ${ls.map(l => { const p = l.pessoa_id ? porId(db.pessoas, l.pessoa_id) : null; return `<div class="dep-lider">
+          <input class="in-lider" list="lista-obreiros" data-foco="lider-${l.id}" data-lider="${l.id}" data-dep="${d.id}" value="${h(l.nome)}" autocapitalize="words" aria-label="Líder de ${h(d.nome)}">
+          ${p?.cargo ? `<span class="cargo cargo-lider" title="${h(p.cargo)}">${h(sigla(p.cargo))}</span>` : ''}
+          <button class="btn btn-icone" data-acao="lider-remover" data-lider="${l.id}" title="Remover líder">✕</button></div>`; }).join('')}
+        ${extra ? `<div class="dep-lider"><input class="in-lider" list="lista-obreiros" data-foco="novo-${d.id}" data-dep="${d.id}" placeholder="Nome do líder" autocapitalize="words" aria-label="Novo líder de ${h(d.nome)}"></div>` : ''}
+        ${!extra ? `<button class="btn btn-peq" data-acao="lider-mais" data-dep="${d.id}">＋ Adicionar líder</button>` : ''}
       </div>`;
     }).join('')}
-    ${ui.editarDeps ? `<button class="btn" data-acao="dep-adicionar" data-tipo="${tipo}">＋ Novo departamento ${tipo === 'geral' ? 'geral' : 'local'}</button>` : ''}`;
+    ${ui.editarDeps ? `<button class="btn" data-acao="dep-adicionar" data-tipo="${tipo}">＋ Novo em “${titulo}”</button>` : ''}`;
   };
+  const lista = trava ? '' : `<datalist id="lista-obreiros">${db.pessoas.filter(p => p.ativo !== false)
+    .map(p => `<option value="${h(p.nome)}">${h(p.cargo || '')}</option>`).join('')}</datalist>`;
   return `
   <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
     <h2 class="titulo" style="margin:0">Departamentos</h2>
-    <button class="btn ${ui.editarDeps ? 'btn-primario' : ''}" data-acao="dep-editar">${ui.editarDeps ? '✓ Concluir edição' : '✎ Editar departamentos'}</button>
+    ${leitura() ? '' : `<button class="btn ${ui.editarDeps ? 'btn-primario' : ''}" data-acao="dep-editar">${ui.editarDeps ? '✓ Concluir edição' : '✎ Editar departamentos'}</button>`}
   </div>
-  <p class="dica">Só o nome do líder (sem esposa, vice, secretário ou tesoureiro). Use “Adicionar líder” quando houver mais de um.</p>
-  <div class="colunas">
-    <div>${bloco('geral', 'Departamentos gerais')}</div>
-    <div>${bloco('local', 'Departamentos locais do Templo Central')}</div>
+  ${trava ? '' : '<p class="dica">Digite o nome do líder: a lista sugere os obreiros cadastrados (o cargo sai no documento). Use “Adicionar líder” quando houver mais de um.</p>'}
+  ${lista}
+  <div class="colunas colunas-3">
+    ${TIPOS_DEP.map(([t, titulo]) => `<div>${bloco(t, titulo)}</div>`).join('')}
   </div>`;
 }
 
 function salvarLider(input) {
-  if (anoFechado()) return;
+  if (bloqueado()) return;
   const nome = limparNome(input.value);
   const id = input.dataset.lider, depId = input.dataset.dep;
+  const p = nome ? pessoaPorNome(store.db, nome) : null;
+  const pessoa_id = p?.id || null;
+  const nomeFinal = p ? p.nome : nome;
   if (id) {
     const l = porId(store.db.lideres, id);
-    if (!l || l.nome === nome) return;
+    if (!l || (l.nome === nomeFinal && (l.pessoa_id || null) === pessoa_id)) return;
     if (!nome) store.acao({ tipo: 'delete', tabela: 'lideres', id });
-    else store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome } });
+    else store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome: nomeFinal, pessoa_id } });
   } else if (nome) {
     const ordem = Math.max(0, ...lideresDe(store.db, store.anoId, depId).map(l => l.ordem || 0)) + 1;
     ui.novosLideres.delete(depId);
-    store.acao({ tipo: 'upsert', tabela: 'lideres', linha: { id: uuid(), ano_id: store.anoId, departamento_id: depId, nome, ordem } });
+    store.acao({ tipo: 'upsert', tabela: 'lideres', linha: { id: uuid(), ano_id: store.anoId, departamento_id: depId, nome: nomeFinal, pessoa_id, ordem } });
   }
 }
 conteudo.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.in-lider')) { e.preventDefault(); e.target.blur(); } });
@@ -574,19 +695,18 @@ function reordenar(lista, tabela, id, delta) {
 
 // ======================================================== ações (botões)
 const ACOES = {
-  limpar: t => acaoLimpar(t.dataset.cong),
-  permanece: t => {
-    const al = alocacao(store.db, store.anoId, t.dataset.cong);
-    if (al) store.acao({ tipo: 'update', tabela: 'alocacoes', id: al.id, patch: { situacao: 'permanece' } });
-  },
+  fica: t => decidirFica(t.dataset.cong),
+  vaga: t => decidirVaga(t.dataset.cong),
+  limpar: t => decidirVaga(t.dataset.cong),
   alocar: async t => {
     const p = porId(store.db.pessoas, t.dataset.pessoa);
-    const congs = congregacoesAtivas(store.db);
-    const r = await dialogo({ titulo: `Colocar ${p.nome} em…`, ok: null,
-      corpo: `<input type="search" id="busca-cong" placeholder="Buscar congregação"><div class="lista-escolha">${congs.map(c => {
-        const al = alocacao(store.db, store.anoId, c.id);
-        const atual = al?.pessoa_id ? porId(store.db.pessoas, al.pessoa_id)?.nome : null;
-        return `<button type="button" data-escolha="${c.id}" data-busca="${h(normalizar(c.nome + ' ' + (atual || '')))}"><b>${h(c.nome)}</b><small class="dica">${atual ? h(atual) : 'vazia'}</small></button>`;
+    const r0 = resumo(store.db, store.anoId);
+    const ordem = { vago: 0, aguardando: 1 };
+    const linhas = [...r0.linhas].sort((a, b) => (ordem[a.situacao] ?? 2) - (ordem[b.situacao] ?? 2));
+    const r = await dialogo({ titulo: `Colocar ${nomeComCargo(p)} em…`, ok: null,
+      corpo: `<input type="search" id="busca-cong" placeholder="Buscar congregação"><div class="lista-escolha">${linhas.map(l => {
+        const atual = l.pessoa ? nomeComCargo(l.pessoa) : SITUACOES[l.situacao];
+        return `<button type="button" data-escolha="${l.congregacao.id}" data-busca="${h(normalizar(l.congregacao.nome + ' ' + (l.pessoa?.nome || '')))}"><b>${h(l.congregacao.nome)}</b><small class="sit sit-${l.situacao}">${h(atual)}</small></button>`;
       }).join('')}</div>`,
       aoAbrir: (d, fechar) => {
         $('#busca-cong', d).addEventListener('input', ev => {
@@ -601,15 +721,26 @@ const ACOES = {
     const p = porId(store.db.pessoas, t.dataset.pessoa);
     const alocado = alocacaoDaPessoa(store.db, store.anoId, p.id);
     const r = await dialogo({ titulo: 'Cadastro do obreiro', corpo: `
-      <label>Nome <input name="nome" value="${h(p.nome)}" required></label>
+      <label>Nome (como aparece na lista e no documento) <input name="nome" value="${h(p.nome)}" required></label>
+      <label>Nome completo <input name="nome_completo" value="${h(p.nome_completo || '')}"></label>
+      <label>Cargo <select name="cargo">${opcoesCargo(p.cargo)}</select></label>
+      <label>Congrega em <select name="congregacao_id">${opcoesCongregacao(p.congregacao_id)}</select></label>
       <label>Observação <input name="obs" value="${h(p.observacao || '')}"></label>
-      ${alocado ? '' : '<label style="display:flex;gap:.4rem;align-items:center;color:var(--tinta)"><input type="checkbox" name="retirar" style="width:auto;min-height:0"> Retirar da lista (não aparece mais no stand-by)</label>'}` });
+      ${alocado ? '' : '<label style="display:flex;gap:.4rem;align-items:center;color:var(--tinta)"><input type="checkbox" name="retirar" style="width:auto;min-height:0"> Retirar da lista (não aparece mais nas sugestões)</label>'}` });
     if (!r) return;
     const patch = {};
     if (limparNome(r.nome) !== p.nome) patch.nome = limparNome(r.nome);
+    if ((limparNome(r.nome_completo) || null) !== (p.nome_completo || null)) patch.nome_completo = limparNome(r.nome_completo) || null;
+    if ((r.cargo || null) !== (p.cargo || null)) patch.cargo = r.cargo || null;
+    if ((r.congregacao_id || null) !== (p.congregacao_id || null)) patch.congregacao_id = r.congregacao_id || null;
     if ((r.obs || null) !== (p.observacao || null)) patch.observacao = r.obs || null;
     if (r.retirar) patch.ativo = false;
-    if (Object.keys(patch).length) store.acao({ tipo: 'update', tabela: 'pessoas', id: p.id, patch });
+    if (!Object.keys(patch).length) return;
+    store.acao({ tipo: 'update', tabela: 'pessoas', id: p.id, patch });
+    if (patch.cargo !== undefined) toast(`Cargo de ${patch.nome || p.nome}: ${patch.cargo || 'sem cargo'}.`);
+    // líderes ligados a esta pessoa acompanham a troca de nome
+    if (patch.nome) for (const l of store.db.lideres.filter(l => l.pessoa_id === p.id && l.ano_id === store.anoId))
+      store.acao({ tipo: 'update', tabela: 'lideres', id: l.id, patch: { nome: patch.nome } });
   },
   reativar: t => store.acao({ tipo: 'update', tabela: 'pessoas', id: t.dataset.pessoa, patch: { ativo: true } }),
   'lider-mais': t => { ui.novosLideres.add(t.dataset.dep); render(); $(`[data-foco="novo-${t.dataset.dep}"]`)?.focus(); },
@@ -633,7 +764,7 @@ const ACOES = {
   'cong-mover': t => reordenar(congregacoesAtivas(store.db), 'congregacoes', t.dataset.id, Number(t.dataset.d)),
   'cong-remover': async t => {
     const c = porId(store.db.congregacoes, t.dataset.id);
-    if (await confirmar('Remover congregação', `Remover “${c.nome}” da lista? O dirigente atual vai para o stand-by. Anos fechados mantêm o histórico.`, 'Remover', true)) {
+    if (await confirmar('Remover congregação', `Remover “${c.nome}” da lista? O dirigente escolhido volta para os disponíveis. Anos fechados mantêm o histórico.`, 'Remover', true)) {
       const al = alocacao(store.db, store.anoId, c.id);
       if (al?.pessoa_id && !anoFechado()) store.acao({ tipo: 'rpc', fn: 'limpar_congregacao', args: { p_ano_id: store.anoId, p_congregacao_id: c.id } });
       store.acao({ tipo: 'update', tabela: 'congregacoes', id: c.id, patch: { ativa: false } });
@@ -657,7 +788,8 @@ const ACOES = {
   'fechar-ano': async () => {
     const ano = store.ano;
     const r = resumo(store.db, ano.id);
-    if (!await confirmar(`Fechar o ano ${ano.ano}`, `A lista final será guardada no histórico${r.vazias.length ? ` (atenção: ${r.vazias.length} congregação(ões) vazia(s))` : ''}. Depois disso, o ano fica só para consulta (pode ser reaberto).`, 'Fechar ano')) return;
+    const pend = r.vagas.length + r.aguardando.length;
+    if (!await confirmar(`Fechar o ano ${ano.ano}`, `A lista final será guardada no histórico${pend ? ` (atenção: ${pend} congregação(ões) sem dirigente)` : ''}. Depois disso, o ano fica só para consulta (pode ser reaberto).`, 'Fechar ano')) return;
     await store.acaoOnline({ tipo: 'rpc', fn: 'fechar_ano', args: { p_ano_id: ano.id } });
     toast(`Ano ${ano.ano} fechado e guardado no histórico.`);
   },
@@ -692,6 +824,29 @@ const ACOES = {
   },
   'importar-backup': () => $('#arquivo-backup').click(),
   'remover-logo': () => store.acao({ tipo: 'update', tabela: 'configuracoes', patch: { logo: null } }),
+  // ---- acessos dos pastores
+  'acesso-novo': async () => {
+    const r = await dialogo({ titulo: 'Novo acesso de leitura', ok: 'Gerar código',
+      corpo: '<p class="dica">O pastor vai ver tudo ao vivo, mas não pode alterar nada.</p><label>Nome do pastor <input name="nome" required placeholder="Ex.: Pr. João"></label>' });
+    if (!r || !limparNome(r.nome)) return;
+    const a = await backend.criarAcesso(limparNome(r.nome));
+    ui.acessos = await backend.acessos(); render();
+    await mostrarCodigo(a);
+  },
+  'acesso-ver': async t => mostrarCodigo(ui.acessos.find(a => a.id === t.dataset.id)),
+  'acesso-ativo': async t => {
+    const a = ui.acessos.find(x => x.id === t.dataset.id);
+    if (a.ativo && !await confirmar('Cancelar acesso', `${a.nome} deixa de ver o sistema na hora. Você pode reativar depois.`, 'Cancelar acesso', true)) return;
+    await backend.alterarAcesso(a.id, { ativo: !a.ativo });
+    ui.acessos = await backend.acessos(); render();
+    toast(a.ativo ? `Acesso de ${a.nome} cancelado.` : `Acesso de ${a.nome} reativado.`);
+  },
+  'acesso-remover': async t => {
+    const a = ui.acessos.find(x => x.id === t.dataset.id);
+    if (!await confirmar('Apagar acesso', `Apagar o acesso de ${a.nome}? O código deixa de funcionar.`, 'Apagar', true)) return;
+    await backend.removerAcesso(a.id);
+    ui.acessos = await backend.acessos(); render();
+  },
   'trocar-senha': async () => {
     const r = await dialogo({ titulo: 'Trocar senha', corpo: '<label>Nova senha (mínimo 8 caracteres) <input type="password" name="senha" minlength="8" required autocomplete="new-password"></label>' });
     if (r) { await backend.trocarSenha(r.senha); toast('Senha alterada.'); }
@@ -702,9 +857,20 @@ const ACOES = {
   },
 };
 
+function mostrarCodigo(a) {
+  const link = location.href.split('#')[0];
+  return dialogo({ titulo: `Código de ${a.nome}`, ok: null, cancelar: 'Fechar', corpo: `
+    <div class="codigo-grande">${h(fmtCodigo(a.codigo))}</div>
+    <p>Envie para o pastor:</p>
+    <ol class="dica"><li>Abrir <b>${h(link)}</b> no celular ou tablet.</li>
+    <li>Tocar em <b>“Sou pastor: entrar com código de acesso”</b>.</li>
+    <li>Digitar o código acima. O aparelho fica conectado.</li></ol>` });
+}
+
 // ======================================================== MAIS
 function telaMais() {
   const db = store.db, ano = store.ano, cfg = db.configuracoes || {};
+  if (leitura()) return telaMaisLeitura();
   if (!db.anos.length) return telaConfiguracaoInicial();
   const fechados = anosOrdenados(db).filter(a => a.status === 'fechado' && a.snapshot);
   const proximo = Math.max(...db.anos.map(a => a.ano)) + 1;
@@ -715,13 +881,12 @@ function telaMais() {
   <h2 class="titulo">Mais</h2>
   <div class="colunas">
   <div>
-    <div class="cartao"><h3 class="subtitulo" style="margin-top:0">🖨️ Imprimir / PDF</h3>
-      <div class="grupo-btn">
-        <button class="btn btn-primario" data-acao="imprimir-final">Documento final (púlpito)</button>
-        <button class="btn" data-acao="imprimir-branco">Folha em branco (reunião)</button>
-      </div>
-      <label style="display:flex;gap:.4rem;align-items:center;color:var(--tinta)"><input type="checkbox" id="mostrar-atual" checked style="width:auto;min-height:0"> Na folha em branco, mostrar o dirigente atual em letra pequena</label>
-      <p class="dica">Para gerar PDF, na janela de impressão escolha “Salvar como PDF”. No celular: Compartilhar → Imprimir → pinçar a prévia para abrir o PDF.</p>
+    ${cartaoImprimir()}
+
+    <div class="cartao"><h3 class="subtitulo" style="margin-top:0">🔑 Acessos dos pastores (só leitura)</h3>
+      <p class="dica">Cada pastor recebe um código. Com ele, acompanha tudo ao vivo no celular ou tablet, sem poder alterar nada. Cancele quando quiser.</p>
+      <div id="area-acessos">${telaAcessos()}</div>
+      <button class="btn btn-primario" data-acao="acesso-novo" style="margin-top:.6rem">＋ Novo acesso</button>
     </div>
 
     <div class="cartao"><h3 class="subtitulo" style="margin-top:0">📅 Ano ${ano.ano} · ${ano.status === 'aberto' ? 'aberto' : 'fechado'}</h3>
@@ -733,7 +898,7 @@ function telaMais() {
       </div>
       <form id="form-novo-ano" style="margin-top:.8rem;border-top:1px solid var(--linha);padding-top:.6rem">
         <b>Começar novo ano</b>
-        <p class="dica" style="margin:.2rem 0">Parte da lista final do ano anterior. Feche o ano atual antes.</p>
+        <p class="dica" style="margin:.2rem 0">Todas as congregações começam “aguardando decisão”, com o dirigente do ano anterior ao lado. Feche o ano atual antes.</p>
         <div class="cong-linha"><input name="ano" type="number" value="${proximo}" min="2000" max="2100" style="max-width:110px" aria-label="Ano">
           <input name="data" type="date" value="${proximo}-01-02" aria-label="Data do culto">
           <button class="btn">Abrir</button></div>
@@ -742,15 +907,15 @@ function telaMais() {
         <button class="btn btn-peq" data-acao="imprimir-historico" data-id="${a.id}">Ver / imprimir</button></li>`).join('')}</ul>` : ''}
     </div>
 
-    <form class="cartao" id="form-config"><h3 class="subtitulo" style="margin-top:0">⛪ Timbrado e assinatura</h3>
-      <label>Nome oficial da igreja <input name="nome_igreja" value="${h(cfg.nome_igreja)}"></label>
+    <form class="cartao" id="form-config"><h3 class="subtitulo" style="margin-top:0">⛪ Cabeçalho e assinatura</h3>
+      <label>Nome da igreja <input name="nome_igreja" value="${h(cfg.nome_igreja)}"></label>
       <label>Subtítulo (opcional) <input name="subtitulo" value="${h(cfg.subtitulo)}"></label>
       <label>Cidade <input name="cidade" value="${h(cfg.cidade)}"></label>
       <label>Título do documento <input name="titulo_documento" value="${h(cfg.titulo_documento)}"></label>
       <label>Pastor presidente (assinatura) <input name="pastor_presidente" value="${h(cfg.pastor_presidente)}"></label>
       <label>Cargo na assinatura <input name="cargo_assinatura" value="${h(cfg.cargo_assinatura)}"></label>
-      <label>Logo (PNG ou JPG) <input type="file" name="logo" accept="image/*"></label>
-      ${cfg.logo ? `<div style="display:flex;align-items:center;gap:.6rem;margin-top:.4rem"><img src="${h(cfg.logo)}" alt="Logo atual" style="height:60px"><button type="button" class="btn btn-peq" data-acao="remover-logo">Remover logo</button></div>` : ''}
+      <label>Trocar logo (PNG ou JPG, opcional) <input type="file" name="logo" accept="image/*"></label>
+      ${cfg.logo ? `<div style="display:flex;align-items:center;gap:.6rem;margin-top:.4rem"><img src="${h(cfg.logo)}" alt="Logo atual" style="height:60px"><button type="button" class="btn btn-peq" data-acao="remover-logo">Voltar ao logo padrão</button></div>` : '<p class="dica">Usando o logo padrão da igreja.</p>'}
       <button class="btn btn-primario" style="margin-top:.8rem">Salvar</button>
     </form>
   </div>
@@ -768,9 +933,9 @@ function telaMais() {
     </div>
 
     <form class="cartao" id="form-importar"><h3 class="subtitulo" style="margin-top:0">⬆️ Importar lista de congregações</h3>
-      <p class="dica">Uma linha por congregação: <code>Congregação ; Dirigente ; Área</code> (área opcional). Também aceita colar do Excel.
+      <p class="dica">Uma linha por congregação: <code>Congregação ; Dirigente ; Área ; Cargo</code> (área e cargo opcionais). Também aceita colar do Excel.
       Congregações novas são criadas; as existentes recebem o dirigente informado neste ano.</p>
-      <textarea name="texto" placeholder="Congregação Bela Vista; João da Silva; Área 1"></textarea>
+      <textarea name="texto" placeholder="Congregação Bela Vista; João da Silva; Área 1; Presbítero"></textarea>
       <label>Ou escolha um arquivo .csv / .txt <input type="file" name="arquivo" accept=".csv,.txt,text/plain"></label>
       <button class="btn" style="margin-top:.6rem" ${anoFechado() ? 'disabled' : ''}>Importar no ano ${ano.ano}</button>
     </form>
@@ -799,13 +964,45 @@ function telaMais() {
   </div>`;
 }
 
+function cartaoImprimir() {
+  return `<div class="cartao"><h3 class="subtitulo" style="margin-top:0">🖨️ Imprimir / PDF</h3>
+      <div class="grupo-btn">
+        <button class="btn btn-primario" data-acao="imprimir-final">Documento final (púlpito)</button>
+        <button class="btn" data-acao="imprimir-branco">Folha em branco (reunião)</button>
+      </div>
+      <label style="display:flex;gap:.4rem;align-items:center;color:var(--tinta)"><input type="checkbox" id="mostrar-atual" checked style="width:auto;min-height:0"> Na folha em branco, mostrar o dirigente atual em letra pequena</label>
+      <p class="dica">Para gerar PDF, na janela de impressão escolha “Salvar como PDF”. No celular: Compartilhar → Imprimir.</p>
+    </div>`;
+}
+
+function telaMaisLeitura() {
+  return `<h2 class="titulo">Mais</h2>
+  ${cartaoImprimir()}
+  <div class="cartao"><h3 class="subtitulo" style="margin-top:0">👤 Acesso de leitura</h3>
+    <p>Você está acompanhando como <b>${h(usuario?.nome || 'pastor')}</b>. As alterações feitas pelo editor aparecem sozinhas nesta tela.</p>
+    <button class="btn btn-perigo" data-acao="sair">Sair deste aparelho</button>
+  </div>`;
+}
+
+function telaAcessos() {
+  if (!ui.acessos) return '<p class="dica">Carregando…</p>';
+  if (!ui.acessos.length) return '<p class="vazio">Nenhum acesso criado ainda.</p>';
+  return `<ul class="lista-nomes">${ui.acessos.map(a => `<li class="${a.ativo ? '' : 'revertido'}">
+    <span><b>${h(a.nome)}</b><br><small class="dica">${a.ativo ? 'ativo' : 'cancelado'} · ${a.ultimo_acesso ? 'último acesso ' + dataHora(a.ultimo_acesso) : 'ainda não entrou'}</small></span>
+    <span class="grupo-btn" style="margin:0;flex-wrap:nowrap">
+      <button class="btn btn-peq" data-acao="acesso-ver" data-id="${a.id}">Ver código</button>
+      <button class="btn btn-peq" data-acao="acesso-ativo" data-id="${a.id}">${a.ativo ? 'Cancelar' : 'Reativar'}</button>
+      <button class="btn btn-peq btn-icone btn-perigo" data-acao="acesso-remover" data-id="${a.id}" title="Apagar">🗑</button>
+    </span></li>`).join('')}</ul>`;
+}
+
 function telaConfiguracaoInicial() {
   const hoje = new Date();
   const proximo = hoje.getMonth() >= 6 ? hoje.getFullYear() + 1 : hoje.getFullYear();
   return `<h2 class="titulo">Configuração inicial</h2>
   <form class="cartao" id="form-inicial">
     <p>Cole a lista atual das congregações com os dirigentes. Uma linha por congregação, no formato
-    <code>Congregação ; Dirigente ; Área</code> (área opcional). A ordem das linhas é a ordem de leitura.</p>
+    <code>Congregação ; Dirigente ; Área ; Cargo</code> (área e cargo opcionais). A ordem das linhas é a ordem de leitura.</p>
     <label>Lista <textarea name="texto" required placeholder="Congregação Bela Vista; João da Silva"></textarea></label>
     <label>Ou arquivo .csv / .txt <input type="file" name="arquivo" accept=".csv,.txt,text/plain"></label>
     <div class="colunas">
@@ -850,7 +1047,7 @@ async function novoAno(f) {
   try {
     await store.acaoOnline({ tipo: 'rpc', fn: 'abrir_ano', args: { p_ano: n, p_data: f.data.value || null } });
     const a = store.db.anos.find(x => x.ano === n); if (a) store.mudarAno(a.id);
-    toast(`Ano ${n} aberto, partindo da lista final do ano anterior.`);
+    toast(`Ano ${n} aberto: todas as congregações aguardando decisão.`);
   } catch (e) { toast(e.message, { erro: true }); }
 }
 
@@ -909,17 +1106,19 @@ function telaBackups() {
 
 let carregandoListas = false;
 async function carregarListasMais() {
-  if (carregandoListas || ui.backups || !navigator.onLine) return;
+  if (carregandoListas || !navigator.onLine || (ui.backups && ui.acessos)) return;
   carregandoListas = true;
-  try { ui.backups = await backend.backups(); const el = $('#area-backups'); if (el) el.innerHTML = telaBackups(); }
-  catch { /* sem conexão */ } finally { carregandoListas = false; }
+  try {
+    if (!ui.acessos) { ui.acessos = await backend.acessos(); const el = $('#area-acessos'); if (el) el.innerHTML = telaAcessos(); }
+    if (!ui.backups) { ui.backups = await backend.backups(); const el = $('#area-backups'); if (el) el.innerHTML = telaBackups(); }
+  } catch { /* sem conexão */ } finally { carregandoListas = false; }
 }
 
 // Texto legível de cada registro do histórico
 function descrever(a) {
   const db = store.db;
   const x = a.depois || a.antes || {};
-  const nomeP = id => id ? (porId(db.pessoas, id)?.nome || '(cadastro removido)') : 'vazia';
+  const nomeP = id => id ? (porId(db.pessoas, id)?.nome || '(cadastro removido)') : 'ninguém';
   const nomeC = id => porId(db.congregacoes, id)?.nome || 'congregação';
   const nomeD = id => porId(db.departamentos, id)?.nome || 'departamento';
   switch (a.tabela) {
@@ -928,7 +1127,7 @@ function descrever(a) {
       if (a.acao === 'alterou') {
         const partes = [];
         if (a.antes.pessoa_id !== a.depois.pessoa_id) partes.push(`${nomeP(a.antes.pessoa_id)} → ${nomeP(a.depois.pessoa_id)}`);
-        if (a.antes.situacao !== a.depois.situacao) partes.push(`situação: ${SITUACOES[a.antes.situacao]} → ${SITUACOES[a.depois.situacao]}`);
+        if (a.antes.situacao !== a.depois.situacao) partes.push(`${SITUACOES[a.antes.situacao] || a.antes.situacao} → ${SITUACOES[a.depois.situacao] || a.depois.situacao}`);
         return `${nomeC(x.congregacao_id)} (${ano}): ${partes.join('; ')}`;
       }
       return `${nomeC(x.congregacao_id)} (${ano}): ${a.acao === 'incluiu' ? 'dirigente ' + nomeP(x.pessoa_id) : 'registro excluído'}`;
@@ -936,6 +1135,7 @@ function descrever(a) {
     case 'pessoas':
       if (a.acao === 'incluiu') return `Novo cadastro: ${x.nome}`;
       if (a.acao === 'alterou' && a.antes.nome !== a.depois.nome) return `Nome corrigido: ${a.antes.nome} → ${a.depois.nome}`;
+      if (a.acao === 'alterou' && a.antes.cargo !== a.depois.cargo) return `${x.nome}: cargo ${a.antes.cargo || '—'} → ${a.depois.cargo || '—'}`;
       if (a.acao === 'alterou' && a.antes.ativo !== a.depois.ativo) return `${x.nome}: ${a.depois.ativo ? 'voltou para a lista' : 'retirado da lista'}`;
       return `Cadastro de ${x.nome} ${a.acao}`;
     case 'lideres':
@@ -944,7 +1144,7 @@ function descrever(a) {
     case 'departamentos': return `Departamento ${x.nome}: ${a.acao}`;
     case 'congregacoes': return `Congregação ${x.nome}: ${a.acao}`;
     case 'anos': return `Ano ${x.ano}: ${a.acao === 'alterou' && a.antes.status !== a.depois.status ? (a.depois.status === 'fechado' ? 'fechado' : 'reaberto') : a.acao}`;
-    case 'configuracoes': return 'Configurações do timbrado alteradas';
+    case 'configuracoes': return 'Cabeçalho do documento alterado';
     case 'sistema': return a.acao;
     default: return `${a.tabela}: ${a.acao}`;
   }
