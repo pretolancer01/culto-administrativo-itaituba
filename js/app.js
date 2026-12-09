@@ -25,7 +25,8 @@ function toast(msg, { erro = false, acao = null, tempo = 6000 } = {}) {
     b.onclick = () => { el.remove(); acao.fn(); }; el.append(b);
   }
   $('#toasts').append(el);
-  while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
+  const maximo = matchMedia('(max-width: 599px)').matches ? 1 : 2; // no celular não cobre a tela
+  while ($('#toasts').children.length > maximo) $('#toasts').firstChild.remove();
   setTimeout(() => el.remove(), tempo);
 }
 
@@ -445,16 +446,19 @@ function abrirSugestoes(input) {
   const lista = sugestoes(store.db, store.anoId, texto);
   const exatoNoBanco = pessoaPorNome(store.db, texto);
   const exato = lista.find(s => normalizar(s.pessoa.nome) === normalizar(texto));
-  const itens = lista.map(s => ({ tipo: 'pessoa', pessoa: s.pessoa, aguardaEm: s.aguardaEm }));
+  const congAtual = input.dataset.cong;
+  const itens = lista.filter(s => s.jaEm?.id !== congAtual).map(s => ({ tipo: 'pessoa', pessoa: s.pessoa, aguardaEm: s.aguardaEm, jaEm: s.jaEm }));
   if (limparNome(texto) && !exatoNoBanco) itens.push({ tipo: 'novo', nome: limparNome(texto) });
   if (!itens.length) return;
-  const sel = exato ? itens.findIndex(i => i.pessoa === exato.pessoa) : 0;
+  let sel = exato ? itens.findIndex(i => i.pessoa === exato.pessoa) : 0;
+  if (sel < 0 || itens[sel]?.jaEm) sel = itens.findIndex(i => !i.jaEm); // Enter nunca move alguém já escolhido sem querer
   const ul = document.createElement('ul');
   ul.className = 'ac-lista'; ul.setAttribute('role', 'listbox');
   ul.innerHTML = itens.map((it, i) => it.tipo === 'novo'
     ? `<li class="novo ${i === sel ? 'sel' : ''}" data-i="${i}">＋ Novo obreiro: “${h(it.nome)}”</li>`
-    : `<li class="${i === sel ? 'sel' : ''}" data-i="${i}"><span>${h(nomeComCargo(it.pessoa))}${it.pessoa.nome_completo && normalizar(it.pessoa.nome_completo) !== normalizar(it.pessoa.nome) ? `<br><small class="dica">${h(it.pessoa.nome_completo)}</small>` : ''}</span><small>${
-        it.aguardaEm ? 'aguarda decisão em ' + h(it.aguardaEm.nome) : (it.pessoa.ativo === false ? 'retirado da lista' : 'disponível')}</small></li>`).join('');
+    : `<li class="${i === sel ? 'sel' : ''} ${it.jaEm ? 'ja' : ''}" data-i="${i}"><span>${h(nomeComCargo(it.pessoa))}${it.pessoa.nome_completo && normalizar(it.pessoa.nome_completo) !== normalizar(it.pessoa.nome) ? `<br><small class="dica">${h(it.pessoa.nome_completo)}</small>` : ''}</span><small>${
+        it.jaEm ? `já está em <b>${h(it.jaEm.nome)}</b> · tocar move para cá`
+        : it.aguardaEm ? 'aguarda decisão em ' + h(it.aguardaEm.nome) : (it.pessoa.ativo === false ? 'retirado da lista' : 'disponível')}</small></li>`).join('');
   ul.addEventListener('mousedown', e => e.preventDefault());
   ul.addEventListener('click', e => { const li = e.target.closest('li'); if (li) escolher(input, itens[+li.dataset.i]); });
   input.parentElement.append(ul);
@@ -515,6 +519,7 @@ conteudo.addEventListener('keydown', e => {
     if (!limparNome(t.value)) return;
     if (!ac) abrirSugestoes(t);
     if (ac && ac.sel >= 0) escolher(t, ac.itens[ac.sel]);
+    else if (ac) toast('Esse nome já está em outra congregação. Toque nele na lista para mover para cá.', { tempo: 5000 });
   }
 });
 conteudo.addEventListener('focusout', e => {

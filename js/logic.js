@@ -104,11 +104,13 @@ export function sugestoes(db, anoId, texto, limite = 8) {
   const t = normalizar(texto);
   if (!t) return [];
   const partes = t.split(' ');
-  const alocados = new Set(db.alocacoes.filter(a => a.ano_id === anoId && a.pessoa_id).map(a => a.pessoa_id));
+  // quem já foi escolhido neste ano aparece no fim, avisando onde está (escolher move para cá)
+  const alocados = new Map(db.alocacoes.filter(a => a.ano_id === anoId && a.pessoa_id).map(a => [a.pessoa_id, a.congregacao_id]));
   return db.pessoas
-    .filter(p => !alocados.has(p.id) && casa(p, partes))
+    .filter(p => casa(p, partes))
     .map(p => ({ pessoa: p, aguardaEm: situacaoObreiro(db, anoId, p).aguardaEm,
-                 score: (normalizar(p.nome).startsWith(t) ? 0 : 1) + (p.ativo === false ? 2 : 0) }))
+                 jaEm: alocados.has(p.id) ? porId(db.congregacoes, alocados.get(p.id)) : null,
+                 score: (normalizar(p.nome).startsWith(t) ? 0 : 1) + (p.ativo === false ? 2 : 0) + (alocados.has(p.id) ? 4 : 0) }))
     .sort((a, b) => a.score - b.score || a.pessoa.nome.localeCompare(b.pessoa.nome, 'pt-BR'))
     .slice(0, limite);
 }

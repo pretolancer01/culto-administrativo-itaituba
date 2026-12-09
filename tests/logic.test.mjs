@@ -35,7 +35,8 @@ teste('Fica e Vaga', () => {
 teste('autocomplete: só quem não é dirigente no ano, sem acento', () => {
   const s = sugestoes(db, ano, 'joao');
   assert.equal(s[0].pessoa.nome, 'João Silva'); assert.equal(s[0].aguardaEm.nome, 'Congregação Alfa');
-  assert.equal(sugestoes(db, ano, 'marcos').length, 0, 'Marcos já está na Gama');
+  const m = sugestoes(db, ano, 'marcos');
+  assert.equal(m[0].jaEm.nome, 'Congregação Gama', 'Marcos aparece avisando que já está na Gama');
 });
 teste('escolher dirigente que aguardava decisão: a congregação dele fica vaga', () => {
   const r = def('Congregação Beta', 'João Silva');

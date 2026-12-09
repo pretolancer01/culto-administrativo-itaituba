@@ -273,6 +273,21 @@ await teste('nunca o mesmo nome em duas congregações', async () => {
   assert.equal(new Set(nomes).size, nomes.length);
 });
 
+await teste('busca mostra quem já foi escolhido, avisando onde está (Enter não move sem querer)', async () => {
+  await pc.click('[data-aba=congregacoes]');
+  await verArea(pc, 'Área 01');
+  const escolhido = (await pc.locator('.cong-novo-ano .dest-linha b').first().innerText()).replace(/^(Pr|Ev|Pb|Dc|Aux)\.\s*/, '');
+  const ultimo = pc.locator('.cong:visible').last();
+  if (!(await ultimo.locator('.in-dirigente').count())) { await ultimo.locator('[data-acao=vaga]').click(); await pc.waitForTimeout(200); }
+  const vaga = pc.locator('.cong:visible').last().locator('.in-dirigente');
+  await vaga.click(); await vaga.fill(escolhido);
+  await pc.waitForSelector('.ac-lista li.ja');
+  const t = await pc.locator('.ac-lista li.ja').first().innerText();
+  assert.ok(t.includes('já está em') && t.includes('tocar move para cá'), t);
+  assert.equal(await pc.locator('.ac-lista li.ja.sel').count(), 0, 'não vem pré-selecionado');
+  await pc.keyboard.press('Escape');
+});
+
 await teste('áreas em abas: só uma área por vez, arrastar para o lado troca', async () => {
   await pc.click('[data-aba=congregacoes]');
   await verArea(pc, 'Área 01');
@@ -376,6 +391,19 @@ await teste('layout do tablet deitado: menu na lateral e duas colunas de congreg
   assert.ok(menu.x < 5 && menu.width < 260 && menu.height > 400, 'menu lateral');
   const tops = await p.locator('.congs').first().locator('.cong').evaluateAll(els => els.slice(0, 2).map(e => e.getBoundingClientRect().top));
   assert.ok(Math.abs(tops[0] - tops[1]) < 5, 'duas colunas');
+  // em cada cartão, 2027 fica embaixo de 2026 (campo do dirigente com a largura toda)
+  const col = await p.locator('.cong').first().locator('.cong-col').evaluateAll(els => els.map(e => e.getBoundingClientRect().top));
+  assert.ok(col[1] > col[0] + 20, '2027 embaixo de 2026 no tablet deitado');
+  // nomes compridos (como os reais) quebram a linha em vez de alargar a tela
+  await p.evaluate(() => {
+    document.querySelector('.cong-nome').textContent = 'Tupagũ Dukũa (Casa de Deus) Congregação de Nome Muito Comprido';
+    document.querySelector('.cong-col').insertAdjacentHTML('beforeend', '<b>Pb. Francinaldo Pereira dos Santos de Oliveira Magalhães</b>');
+  });
+  const larg = await p.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(larg <= TABLET_DEITADO.width + 1, `nome comprido alargou a tela (${larg}px)`);
+  await p.click('[data-aba=departamentos]');
+  const deps = await p.locator('.colunas-3 > *').evaluateAll(els => els.slice(0, 2).map(e => e.getBoundingClientRect().left));
+  assert.ok(Math.abs(deps[0] - deps[1]) < 5, 'departamentos em uma coluna no tablet');
   await c.close();
 });
 await teste('layout do celular: menu embaixo', async () => {
