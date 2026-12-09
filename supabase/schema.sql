@@ -480,8 +480,11 @@ end $$;
 -- Backups (automáticos e manuais) e restauração
 -- ---------------------------------------------------------------------
 create or replace function public.dados_completos() returns jsonb
-language sql stable security definer set search_path = public as $$
-  select jsonb_build_object(
+language plpgsql stable security definer set search_path = public as $$
+begin
+  -- o agendador (sem usuário) pode chamar; usuário logado precisa estar autorizado
+  if email_atual() <> '' then perform exigir_autorizacao(); end if;
+  return jsonb_build_object(
     'versao', 1,
     'gerado_em', now(),
     'configuracoes', (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from configuracoes t),
@@ -490,8 +493,8 @@ language sql stable security definer set search_path = public as $$
     'pessoas',       (select coalesce(jsonb_agg(to_jsonb(t) - 'nome_norm' order by nome), '[]') from pessoas t),
     'alocacoes',     (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from alocacoes t),
     'departamentos', (select coalesce(jsonb_agg(to_jsonb(t) order by tipo, ordem), '[]') from departamentos t),
-    'lideres',       (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from lideres t))
-$$;
+    'lideres',       (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from lideres t));
+end $$;
 
 create or replace function public.fazer_backup(p_motivo text default 'manual') returns bigint
 language plpgsql security definer set search_path = public as $$
@@ -631,6 +634,19 @@ grant select on public.auditoria, public.backups, public.usuarios_autorizados to
 grant usage, select on all sequences in schema public to authenticated;
 grant execute on all functions in schema public to authenticated;
 revoke execute on function public.backup_automatico() from authenticated;
+-- funções internas: não ficam expostas para chamada direta pelo app
+revoke execute on function public.montar_lista_final(int) from authenticated;
+revoke execute on function public.ano_anterior_id(int) from authenticated;
+revoke execute on function public.registrar_auditoria() from authenticated;
+revoke execute on function public.tocar_atualizado() from authenticated;
+revoke execute on function public.exigir_ano_aberto(int) from authenticated;
+revoke execute on function public.colunas_editaveis(text) from authenticated;
+-- caminho de busca fixo nas funções utilitárias
+alter function public.normalizar(text) set search_path = public;
+alter function public.limpar_nome(text) set search_path = public;
+alter function public.email_atual() set search_path = public;
+alter function public.colunas_editaveis(text) set search_path = public;
+alter function public.tocar_atualizado() set search_path = public;
 
 -- ---------------------------------------------------------------------
 -- Sincronização em tempo real entre aparelhos (Supabase Realtime)
@@ -652,7 +668,7 @@ end $$;
 -- ---------------------------------------------------------------------
 do $$
 begin
-  create extension if not exists pg_cron;
+  create extension if not exists pg_cron with schema pg_catalog;
   perform cron.unschedule('backup-culto-administrativo')
     where exists (select 1 from cron.job where jobname = 'backup-culto-administrativo');
   perform cron.schedule('backup-culto-administrativo', '0 * * * *', 'select public.backup_automatico()');

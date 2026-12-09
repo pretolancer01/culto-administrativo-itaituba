@@ -170,6 +170,8 @@ await teste('PRIVACIDADE: usuário logado mas não autorizado não vê nada', as
   assert.equal((await q(`select * from alocacoes`)).length, 0);
   await assert.rejects(q(`select adicionar_espera('Invasor')`), /Acesso negado/);
   await assert.rejects(q(`insert into pessoas (nome) values ('Invasor')`), /row-level security/);
+  await assert.rejects(q(`select dados_completos()`), /Acesso negado/);
+  await assert.rejects(q(`select montar_lista_final(1)`), /permission denied/);
 });
 
 await teste('configuração inicial num banco vazio', async () => {
