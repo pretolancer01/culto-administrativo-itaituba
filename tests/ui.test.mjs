@@ -389,6 +389,45 @@ await teste('recomeçar o ano: pede confirmação escrita, faz backup e volta tu
   assert.equal(await pc.locator('.dir-linha:not(.sem)').count(), 0);
 });
 
+await teste('decidir em sequência: uma por vez (Fica / Sai), pular, e no fim ver só as vagas', async () => {
+  await pc.click('[data-aba=congregacoes]');
+  await pc.click('[data-acao=seq-iniciar]');
+  await pc.waitForSelector('.seq-cartao');
+  const primeira = await pc.locator('.seq-cong').innerText();
+  await pc.click('[data-acao=seq-pular]');
+  assert.notEqual(await pc.locator('.seq-cong').innerText(), primeira, 'pular vai para a próxima');
+  let fica = 0, sai = 0;
+  for (let i = 0; i < 40 && await pc.locator('.seq-cartao').count(); i++) {
+    const botao = i % 3 === 2 || !(await pc.locator('[data-acao=seq-fica]').count()) ? 'seq-vaga' : 'seq-fica';
+    const antes = await pc.locator('.seq-cong').innerText();
+    await pc.click(`[data-acao=${botao}]`);
+    await pc.waitForFunction(a => document.querySelector('.seq-cong')?.textContent !== a, antes);
+    botao === 'seq-fica' ? fica++ : sai++;
+  }
+  await pc.waitForSelector('.seq-fim');
+  assert.ok(fica > 0 && sai > 0);
+  await pc.click('[data-acao=seq-ver-vagas]');
+  await pc.waitForSelector('.chip.ativo[data-filtro-chip=vagas]');
+  const cartoes = await pc.locator('.cong').evaluateAll(els => els.map(e => e.className));
+  assert.ok(cartoes.length && cartoes.every(c => c.includes('s-vago')), 'só vagas');
+  assert.equal(await pc.locator('[data-acao=seq-iniciar]').count(), 0, 'sem aguardando, o botão some');
+  await pc.click('[data-filtro-chip=todas]');
+});
+
+await teste('apagar todos os códigos de acesso, com confirmação', async () => {
+  await pc.click('[data-aba=mais]');
+  await pc.click('[data-acao=acesso-novo]'); await pc.fill('#dialogo [name=nome]', 'Pr. Teste A'); await pc.click('#dialogo button[value=ok]');
+  await pc.click('#dialogo button[value=cancelar], #dialogo button[value=ok]').catch(() => {});
+  await pc.waitForSelector('[data-acao=acessos-apagar-todos]');
+  await pc.click('[data-acao=acessos-apagar-todos]');
+  await pc.click('#dialogo button[value=cancelar]');
+  assert.ok(await pc.locator('#area-acessos li').count() > 0, 'cancelar não apaga');
+  await pc.click('[data-acao=acessos-apagar-todos]');
+  await pc.click('#dialogo button[value=ok]');
+  await pc.waitForSelector('#area-acessos .vazio');
+  assert.equal(await pc.locator('[data-acao=acessos-apagar-todos]').count(), 0);
+});
+
 // ---- os três layouts
 async function capturas(nome, viewport) {
   const c = await browser.newContext({ viewport, locale: 'pt-BR', deviceScaleFactor: 1, hasTouch: nome !== 'computador' });

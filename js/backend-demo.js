@@ -115,6 +115,7 @@ export function criarBackendDemo() {
         srv.auditoria.unshift({ id: (srv.auditoria[0]?.id || 0) + 1, quando: new Date().toISOString(),
           usuario: srv.usuario, tabela: op.tabela || op.fn, acao: op.tipo === 'rpc' ? op.fn : op.tipo,
           antes: null, depois: op.args || op.linha || op.patch || null, db_antes: antes, revertido: false });
+        srv.auditoria.length = Math.min(srv.auditoria.length, 15); // o navegador tem pouco espaço
         gravar(srv); return r;
       }
       gravar(srv);
@@ -137,6 +138,7 @@ export function criarBackendDemo() {
       alterarAcessos(l => l.push(a)); return a;
     },
     async alterarAcesso(id, patch) { semRede(); alterarAcessos(l => Object.assign(l.find(x => x.id === id), patch)); },
+    async removerTodosAcessos() { semRede(); alterarAcessos(l => l.splice(0)); },
     async removerAcesso(id) { semRede(); alterarAcessos(l => l.splice(l.findIndex(x => x.id === id), 1)); },
   };
 }

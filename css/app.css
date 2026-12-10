@@ -394,3 +394,17 @@ label.check input { width: 1.4rem; height: 1.4rem; min-height: 0; flex: none; ma
   .abas button { flex: 1 1 0; min-width: 0; padding: .5rem .3rem; font-size: .86rem; gap: .3rem; }
   .abas button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
+
+/* ---- Decidir em sequência ---- */
+.btn-sequencia { width: 100%; min-height: 56px; font-size: 1.05rem; margin-bottom: .7rem; display: flex; justify-content: center; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.btn-sequencia .conta { font-size: .85rem; background: rgba(255,255,255,.25); border-radius: 99px; padding: .1rem .6rem; }
+.seq-topo { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-bottom: .7rem; }
+.seq-cartao { text-align: center; padding: 1.4rem 1rem; max-width: 640px; margin: 0 auto .8rem; }
+.seq-onde { color: var(--suave); font-size: .95rem; }
+.seq-cong { font-family: var(--titulo, serif); font-size: 1.9rem; font-weight: 700; color: var(--bronze); margin: .2rem 0 1rem; overflow-wrap: anywhere; }
+.seq-pessoa { font-size: 1.45rem; margin: .2rem 0 1.2rem; overflow-wrap: anywhere; }
+.seq-decisao .btn-decisao { min-height: 72px; font-size: 1.3rem; }
+.seq-nav { justify-content: center; margin-top: .8rem; }
+.seq-fim { text-align: center; padding: 1.4rem 1rem; }
+.seq-grande { font-size: 1.3rem; font-weight: 700; color: var(--verde, #1f6b35); }
+.btn-grande { min-height: 60px; font-size: 1.15rem; padding: 0 1.4rem; }

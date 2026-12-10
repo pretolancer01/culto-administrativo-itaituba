@@ -142,6 +142,7 @@ export function criarBackendSupabase(cfg) {
     },
     async criarAcesso(nome) { const { data, error } = await sb.rpc('criar_acesso', { p_nome: nome }); erro(error); return data; },
     async alterarAcesso(id, patch) { const { error } = await sb.from('acessos_leitura').update(patch).eq('id', id); erro(error); },
+    async removerTodosAcessos() { const { error } = await sb.from('acessos_leitura').delete().not('id', 'is', null); erro(error); },
     async removerAcesso(id) { const { error } = await sb.from('acessos_leitura').delete().eq('id', id); erro(error); },
   };
 }

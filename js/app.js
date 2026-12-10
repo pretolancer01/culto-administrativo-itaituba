@@ -357,6 +357,7 @@ function trocarArea(delta) {
 function telaCongregacoes() {
   const db = store.db, ano = store.ano;
   if (!ano) return '';
+  if (ui.seq && !bloqueado()) return telaSequencia();
   const r = resumo(db, ano.id);
   const prev = anoAnterior(db, ano.id);
   const busca = normalizar(ui.busca);
@@ -391,11 +392,54 @@ function telaCongregacoes() {
   <div class="filtros">
     <input type="search" id="busca" data-foco="busca" placeholder="Buscar congregação ou dirigente (todas as áreas)…" value="${h(ui.busca)}">
   </div>
+  ${!bloqueado() && r.aguardando.length ? `<button class="btn btn-primario btn-sequencia" data-acao="seq-iniciar">▶ Decidir em sequência: Fica ou Sai <span class="conta">${r.aguardando.length} aguardando</span></button>` : ''}
   <div class="chips" style="margin-bottom:.6rem">${filtros.map(([k, v]) => `<button class="chip ${ui.filtro === k ? 'ativo' : ''}" data-filtro-chip="${k}">${v}</button>`).join('')}</div>
   ${abasArea}
   ${linhas.length ? corpo : '<p class="vazio">Nenhuma congregação neste filtro.</p>'}
   ${bloqueado() ? '' : `<p class="dica" style="margin-top:1rem"><b>Fica</b>: o dirigente de ${prev?.ano ?? 'antes'} continua. <b>Vaga</b>: a congregação aguarda novo dirigente e o antigo volta para os disponíveis.
   Na vaga, digite o nome e escolha na lista; nome que não existe é cadastrado como <b>novo</b>. Toda ação tem <b>Desfazer</b>.</p>`}`;
+}
+
+// --- Decidir em sequência: uma congregação por vez, só Fica ou Sai.
+// Depois, "Ver só as vagas" mostra as que precisam de novo dirigente.
+function telaSequencia() {
+  const db = store.db, ano = store.ano;
+  const r = resumo(db, ano.id);
+  const prev = anoAnterior(db, ano.id);
+  const decididas = r.total - r.aguardando.length;
+  const pct = r.total ? Math.round(decididas / r.total * 100) : 0;
+  const ids = r.linhas.map(l => l.congregacao.id);
+  // a próxima que aguarda decisão, a partir da posição atual (dá a volta no fim)
+  const ini = Math.max(0, ids.indexOf(ui.seqAtual));
+  const ordem = [...r.linhas.slice(ini), ...r.linhas.slice(0, ini)];
+  const l = ordem.find(x => x.situacao === 'aguardando' && !ui.seqPulados?.has(x.congregacao.id))
+    || ordem.find(x => x.situacao === 'aguardando');
+  const topo = `<div class="seq-topo"><h2 class="titulo" style="margin:0">Decidir em sequência</h2>
+    <button class="btn" data-acao="seq-sair">✕ Sair</button></div>
+    <div class="cartao"><div style="display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap"><b>${decididas} de ${r.total} decididas</b>
+    <span>${r.fica.length} ficam · ${r.vagas.length} vagas</span></div><div class="barra"><div style="width:${pct}%"></div></div></div>`;
+  if (!l) return `${topo}
+    <div class="cartao seq-fim"><p class="seq-grande">✓ Todas as congregações foram decididas.</p>
+      <p><b>${r.fica.length}</b> ficam · <b>${r.vagas.length}</b> vagas · <b>${r.novos.length + r.remanejados.length}</b> novos e remanejados</p>
+      <button class="btn btn-primario btn-grande" data-acao="seq-ver-vagas">Ver só as vagas (${r.vagas.length})</button></div>`;
+  ui.seqAtual = l.congregacao.id;
+  const c = l.congregacao, ant = l.anterior;
+  const num = ids.indexOf(c.id) + 1;
+  return `${topo}
+  <div class="cartao seq-cartao" data-cong="${c.id}">
+    <div class="seq-onde">${num}. ${c.area ? h(c.area) : ''}</div>
+    <div class="seq-cong">${h(c.nome)}</div>
+    <div class="cong-ano">Dirigente em ${prev ? prev.ano : 'antes'}</div>
+    <div class="seq-pessoa">${ant ? h(nomeComCargo(ant)) : '<i class="dica">sem dirigente</i>'}</div>
+    <div class="decisao seq-decisao">
+      ${ant ? `<button class="btn-decisao fica" data-acao="seq-fica" data-cong="${c.id}">✓ Fica</button>` : ''}
+      <button class="btn-decisao vaga" data-acao="seq-vaga" data-cong="${c.id}">${ant ? '✕ Sai' : 'Fica vaga'}</button>
+    </div>
+    <div class="grupo-btn seq-nav">
+      <button class="btn" data-acao="seq-pular">Pular por enquanto →</button>
+    </div>
+  </div>
+  <p class="dica">${r.aguardando.length} aguardando. Toda decisão tem <b>Desfazer</b> no aviso. Quem sai volta para os disponíveis; o novo dirigente é escolhido depois, em “Ver só as vagas”.</p>`;
 }
 
 function cartaoCongregacao(l, num, prev, ano) {
@@ -779,6 +823,20 @@ function reordenar(lista, tabela, id, delta) {
 const ACOES = {
   'app-instalar': () => abrirInstalar(),
   'app-atualizar': () => verificarAtualizacao(true),
+  'seq-iniciar': () => { ui.seq = true; ui.seqPulados = new Set(); ui.seqAtual = null; fecharSugestoes(); render(); window.scrollTo(0, 0); },
+  'seq-sair': () => { ui.seq = false; render(); window.scrollTo(0, 0); },
+  'seq-fica': t => { decidirFica(t.dataset.cong); render(); },
+  'seq-vaga': t => { decidirVaga(t.dataset.cong); render(); },
+  'seq-pular': () => { ui.seqPulados.add(ui.seqAtual); const ids = resumo(store.db, store.anoId).linhas.map(l => l.congregacao.id);
+    ui.seqAtual = ids[(ids.indexOf(ui.seqAtual) + 1) % ids.length]; render(); },
+  'seq-ver-vagas': () => { ui.seq = false; ui.filtro = 'vagas'; ui.busca = ''; render(); window.scrollTo(0, 0); },
+  'acessos-apagar-todos': async () => {
+    const n = ui.acessos?.length || 0;
+    if (!await confirmar('Apagar todos os códigos', `Os ${n} código(s) de acesso deixam de funcionar na hora e somem da lista. Quem estiver vendo é desconectado. Depois você gera códigos novos.`, 'Apagar todos', true)) return;
+    await backend.removerTodosAcessos();
+    ui.acessos = await backend.acessos(); render();
+    toast('Todos os códigos foram apagados.');
+  },
   fica: t => decidirFica(t.dataset.cong),
   vaga: t => decidirVaga(t.dataset.cong),
   limpar: t => decidirVaga(t.dataset.cong),
@@ -986,7 +1044,8 @@ function telaMais() {
     <div class="cartao"><h3 class="subtitulo" style="margin-top:0">🔑 Acessos dos pastores (só leitura)</h3>
       <p class="dica">Cada pastor recebe um código. Com ele, acompanha tudo ao vivo no celular ou tablet, sem poder alterar nada. Cancele quando quiser.</p>
       <div id="area-acessos">${telaAcessos()}</div>
-      <button class="btn btn-primario" data-acao="acesso-novo" style="margin-top:.6rem">＋ Novo acesso</button>
+      <div class="grupo-btn" style="margin-top:.6rem"><button class="btn btn-primario" data-acao="acesso-novo">＋ Novo acesso</button>
+      ${ui.acessos?.length ? '<button class="btn btn-perigo" data-acao="acessos-apagar-todos">Apagar todos os códigos</button>' : ''}</div>
     </div>
 
     <div class="cartao"><h3 class="subtitulo" style="margin-top:0">📅 Ano ${ano.ano} · ${ano.status === 'aberto' ? 'aberto' : 'fechado'}</h3>

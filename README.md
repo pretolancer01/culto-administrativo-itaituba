@@ -74,6 +74,7 @@ A chave `anon`/`publishable` do Supabase é feita para ficar no navegador: sozin
 4. **Cancelar** tira o acesso na hora (a tela dele volta para a entrada). **Reativar** devolve o mesmo código. **🗑** apaga.
 5. Segurança: o código não dá acesso às tabelas; ele só permite chamar a função de leitura `leitura_dados`, que devolve os dados do sistema (sem histórico, sem backups, sem a lista de acessos). Depois de 10 códigos errados em 15 minutos, a entrada é bloqueada temporariamente.
 
+- **Apagar todos os códigos** (Mais → Acessos): todos os códigos deixam de funcionar na hora e somem da lista; quem estiver vendo é desconectado. Pede confirmação. Depois gere códigos novos.
 ## Uso na reunião (modelo Fica / Vaga)
 
 Ao abrir o ano novo, **todas as congregações começam "Aguardando decisão"**. Cada cartão mostra, à esquerda, o dirigente do ano anterior (com a sigla do cargo: Pr., Ev., Pb., Dc., Aux.) e, à direita, a decisão do ano novo:
@@ -85,6 +86,7 @@ Ao abrir o ano novo, **todas as congregações começam "Aguardando decisão"**.
 - **✕** tira o nome escolhido (a congregação volta a ficar vaga).
 - Sair do campo sem escolher na lista **não grava nada**.
 - Toda ação mostra um aviso com **Desfazer** (desfaz tudo o que aquela ação mudou, inclusive a outra congregação que ficou vaga).
+- **Decidir em sequência** (botão no alto da aba Congregações): mostra **uma congregação por vez**, na ordem, com o dirigente do ano anterior e só dois botões grandes: **✓ Fica** ou **✕ Sai**. Ao tocar, passa sozinho para a próxima. "Pular por enquanto" deixa uma para o fim. Quando todas estiverem decididas, **Ver só as vagas** abre a lista apenas com as congregações vagas, para escolher os novos dirigentes.
 - **Áreas:** as congregações aparecem **uma área por vez**, com as áreas em abas lado a lado (Área 01, Área 02…). Toque na área ou arraste a lista para o lado. A busca procura em todas as áreas.
 
 **Telas:** no **celular** o menu fica embaixo e os cartões em uma coluna. No **tablet em pé** o menu fica em cima e cada cartão mostra "antes" e "depois" lado a lado. No **tablet deitado** e no **computador** o menu fica na lateral e as congregações em duas colunas. Dica: no navegador, use "Adicionar à tela inicial" para abrir como aplicativo.
