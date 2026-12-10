@@ -45,7 +45,7 @@ jobs:
           # demonstração pública em /demo/: mesma tela, só dados fictícios (sem banco, sem segredos)
           mkdir -p _site/demo
           cp -r index.html manifest.webmanifest img css js vendor _site/demo/
-          cp .github/demo/config.js _site/demo/config.js
+          cp .github/demo/config-demo.js _site/demo/config.js
           printf '' > _site/demo/sw.js
           ls -R _site
 
