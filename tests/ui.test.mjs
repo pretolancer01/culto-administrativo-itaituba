@@ -358,6 +358,37 @@ await teste('fechar o ano e abrir o próximo: tudo volta a "aguardando decisão"
   assert.ok(t.includes('Pb. Jonas Barbosa') && t.includes('Aguardando decisão'), t);
 });
 
+await teste('aba Dirigentes: lista só os escolhidos do ano, sem botões de alterar', async () => {
+  await card(pc, 'Congregação Boa Esperança').locator('[data-acao=fica]').click();
+  await pc.click('[data-aba=dirigentes]');
+  await pc.waitForSelector('.dir-lista');
+  assert.ok((await pc.locator('h2.titulo').innerText()).includes('Dirigentes de 2028'));
+  const linha = pc.locator('.dir-linha', { hasText: 'Congregação Boa Esperança' });
+  assert.ok((await linha.innerText()).includes('Pb. Jonas Barbosa') && (await linha.innerText()).includes('Fica'));
+  assert.equal(await pc.locator('#conteudo [data-acao=fica], #conteudo input.in-dirigente').count(), 0, 'só consulta');
+  await pc.click('[data-dir-filtro=com]');
+  assert.equal(await pc.locator('.dir-linha').count(), 1);
+  await pc.click('[data-dir-filtro=todas]');
+});
+
+await teste('recomeçar o ano: pede confirmação escrita, faz backup e volta tudo a "aguardando"', async () => {
+  await pc.click('[data-aba=mais]');
+  await pc.click('[data-acao=recomecar-ano]');
+  await pc.fill('#dialogo [name=conf]', 'outra coisa');
+  await pc.click('#dialogo button[value=ok]');
+  await pc.waitForSelector('.toast >> text=não confere');
+  await pc.click('[data-aba=dirigentes]');
+  assert.equal(await pc.locator('.dir-linha:not(.sem)').count(), 1, 'palavra errada não muda nada');
+  await pc.click('[data-aba=mais]');
+  await pc.click('[data-acao=recomecar-ano]');
+  await pc.fill('#dialogo [name=conf]', 'recomeçar');
+  await pc.click('#dialogo button[value=ok]');
+  await pc.waitForSelector('.toast >> text=recomeçado');
+  assert.ok((await pc.locator('#area-backups').innerText()).includes('antes de recomeçar'));
+  await pc.click('[data-aba=dirigentes]');
+  assert.equal(await pc.locator('.dir-linha:not(.sem)').count(), 0);
+});
+
 // ---- os três layouts
 async function capturas(nome, viewport) {
   const c = await browser.newContext({ viewport, locale: 'pt-BR', deviceScaleFactor: 1, hasTouch: nome !== 'computador' });

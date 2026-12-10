@@ -277,6 +277,19 @@ export const rpc = {
     const a = porId(db.anos, p_ano_id);
     a.snapshot = listaFinal(db, p_ano_id); a.status = 'fechado'; a.fechado_em = new Date().toISOString();
   },
+  // Recomeçar: todas as congregações voltam a "aguardando decisão";
+  // com p_lideres, os líderes dos departamentos voltam a ser os do ano anterior
+  recomecar_ano(db, { p_ano_id, p_lideres = true }) {
+    exigirAberto(db, p_ano_id);
+    for (const a of db.alocacoes) if (a.ano_id === p_ano_id) { a.pessoa_id = null; a.situacao = 'aguardando'; }
+    if (p_lideres) {
+      const base = anoAnterior(db, p_ano_id);
+      const ativos = new Set(db.departamentos.filter(d => d.ativo !== false).map(d => d.id));
+      db.lideres = db.lideres.filter(l => l.ano_id !== p_ano_id);
+      if (base) for (const l of db.lideres.filter(l => l.ano_id === base.id && ativos.has(l.departamento_id)))
+        db.lideres.push({ ...l, id: uuid(), ano_id: p_ano_id });
+    }
+  },
   reabrir_ano(db, { p_ano_id }) { porId(db.anos, p_ano_id).status = 'aberto'; },
 
   configuracao_inicial(db, { p_ano_base, p_linhas, p_ano_novo, p_data }) {

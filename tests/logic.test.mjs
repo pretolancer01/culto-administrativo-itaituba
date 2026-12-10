@@ -87,5 +87,19 @@ teste('ano fechado bloqueia alterações', () => {
   const base = db.anos.find(a => a.ano === 2026).id;
   assert.throws(() => rpc.definir_dirigente(db, { p_ano_id: base, p_congregacao_id: cong('Congregação Alfa'), p_nome: 'X' }), /fechado/);
 });
+teste('recomeçar o ano: tudo volta a aguardar e os líderes voltam aos do ano anterior', () => {
+  const base = db.anos.find(a => a.ano === 2026).id;
+  db.lideres.push({ id: 'l26', ano_id: base, departamento_id: 'd1', nome: 'Líder Antigo', pessoa_id: null, ordem: 1 });
+  assert.ok(db.alocacoes.some(a => a.ano_id === ano && a.situacao !== 'aguardando'));
+  rpc.recomecar_ano(db, { p_ano_id: ano, p_lideres: true });
+  const al = db.alocacoes.filter(a => a.ano_id === ano);
+  assert.ok(al.length && al.every(a => a.situacao === 'aguardando' && !a.pessoa_id));
+  assert.deepEqual(db.lideres.filter(l => l.ano_id === ano).map(l => l.nome), ['Líder Antigo']);
+  assert.ok(db.lideres.some(l => l.id === 'l26' && l.ano_id === base), '2026 não muda');
+  db.lideres.push({ id: 'lx', ano_id: ano, departamento_id: 'd1', nome: 'Fica', pessoa_id: null, ordem: 2 });
+  rpc.recomecar_ano(db, { p_ano_id: ano, p_lideres: false });
+  assert.ok(db.lideres.some(l => l.id === 'lx'), 'sem a opção, líderes ficam');
+  assert.throws(() => rpc.recomecar_ano(db, { p_ano_id: base }), /fechado/);
+});
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTodos os testes das regras passaram.');
 process.exit(falhas ? 1 : 0);

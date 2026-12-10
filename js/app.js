@@ -244,7 +244,7 @@ function render() {
   const c = $('#conteudo');
   if (!db.anos.length && aba !== 'mais') c.innerHTML = telaPrimeiroUso();
   else c.innerHTML = ({ resumo: telaResumo, congregacoes: telaCongregacoes, obreiros: telaObreiros,
-    departamentos: telaDepartamentos, mais: telaMais }[aba] || telaResumo)();
+    departamentos: telaDepartamentos, dirigentes: telaDirigentes, mais: telaMais }[aba] || telaResumo)();
 
   if (foco) {
     const el = $(`[data-foco="${CSS.escape(foco.chave)}"]`, c);
@@ -303,6 +303,42 @@ function telaResumo() {
       ${r.sairam.length ? `<ul class="lista-nomes">${r.sairam.map(s => `<li><span>${h(nomeComCargo(s.pessoa))}</span><small class="dica">estava em ${h(s.congregacao.nome)}</small></li>`).join('')}</ul>` : '<p class="vazio">Ninguém.</p>'}
     </div>
   </div>`;
+}
+
+// ======================================================== DIRIGENTES DO ANO (só leitura)
+// Lista limpa só com quem fica à frente de cada congregação no ano escolhido.
+function telaDirigentes() {
+  const db = store.db, ano = store.ano;
+  if (!ano) return '';
+  const r = resumo(db, ano.id);
+  const prev = anoAnterior(db, ano.id);
+  const numero = new Map(r.linhas.map((l, i) => [l.congregacao.id, i + 1]));
+  const so = ui.dirFiltro || 'todas';
+  const linhas = r.linhas.filter(l => so === 'com' ? l.pessoa : so === 'sem' ? !l.pessoa : true);
+  const rotulo = l => {
+    if (l.situacao === 'permanece') return '<span class="sit sit-fica">Fica</span>';
+    if (l.situacao === 'novo') return '<span class="sit sit-novo">Novo</span>';
+    if (l.situacao === 'remanejado') {
+      const de = prev && l.pessoa ? porId(db.congregacoes, alocacaoDaPessoa(db, prev.id, l.pessoa.id)?.congregacao_id)?.nome : null;
+      return `<span class="sit sit-novo">Remanejado${de ? ' de ' + h(de) : ''}</span>`;
+    }
+    return l.situacao === 'vago' ? '<span class="sit sit-vago">Vaga</span>' : '<span class="sit sit-aguardando">Aguardando</span>';
+  };
+  const linha = l => `<li class="dir-linha ${l.pessoa ? '' : 'sem'}"><span class="dir-num">${numero.get(l.congregacao.id)}.</span>
+    <span class="dir-cong">${h(l.congregacao.nome)}</span>
+    <span class="dir-nome">${l.pessoa ? h(nomeComCargo(l.pessoa)) : '—'}</span>${rotulo(l)}</li>`;
+  const areas = areasDe(linhas);
+  const corpo = areas.map(a => {
+    const da = linhas.filter(l => (l.congregacao.area || 'Sem área') === a);
+    return `<div class="cartao dir-area">${areas.length > 1 || a !== 'Sem área' ? `<h3 class="subtitulo" style="margin-top:0">${h(a)} <small class="dica">${da.filter(l => l.pessoa).length}/${da.length}</small></h3>` : ''}
+      <ul class="dir-lista">${da.map(linha).join('')}</ul></div>`;
+  }).join('');
+  const filtros = [['todas', 'Todas'], ['com', `Com dirigente (${r.comDirigente.length})`], ['sem', `Sem dirigente (${r.total - r.comDirigente.length})`]];
+  return `
+  <h2 class="titulo">Dirigentes de ${ano.ano} <small class="dica">${r.comDirigente.length} de ${r.total} definidos</small></h2>
+  <p class="dica" style="margin-top:0">Só consulta: mostra quem ficou à frente de cada congregação em ${ano.ano}. Para alterar, use a aba Congregações.</p>
+  <div class="chips" style="margin-bottom:.6rem">${filtros.map(([k, v]) => `<button class="chip ${so === k ? 'ativo' : ''}" data-dir-filtro="${k}">${v}</button>`).join('')}</div>
+  ${linhas.length ? `<div class="colunas">${corpo}</div>` : '<p class="vazio">Nenhuma congregação neste filtro.</p>'}`;
 }
 
 // ======================================================== CONGREGAÇÕES (Fica / Vaga)
@@ -541,13 +577,14 @@ conteudo.addEventListener('change', e => {
 });
 
 conteudo.addEventListener('click', async e => {
-  const t = e.target.closest('[data-acao], [data-ir], [data-filtro-chip], [data-cargo-chip], [data-area]');
+  const t = e.target.closest('[data-acao], [data-ir], [data-filtro-chip], [data-dir-filtro], [data-cargo-chip], [data-area]');
   if (!t) return;
   if (t.dataset.ir) {
     aba = t.dataset.ir; if (t.dataset.filtro) ui.filtro = t.dataset.filtro;
     history.replaceState(null, '', '#' + aba); render(); window.scrollTo(0, 0); return;
   }
   if (t.dataset.filtroChip) { ui.filtro = t.dataset.filtroChip; render(); return; }
+  if (t.dataset.dirFiltro) { ui.dirFiltro = t.dataset.dirFiltro; render(); return; }
   if (t.dataset.area) { ui.area = t.dataset.area; render(); requestAnimationFrame(() => $('.aba-area.ativa')?.scrollIntoView({ inline: 'center', block: 'nearest' })); return; }
   if (t.dataset.cargoChip != null) { ui.obCargo = t.dataset.cargoChip; render(); return; }
   const fn = ACOES[t.dataset.acao];
@@ -832,6 +869,22 @@ const ACOES = {
     const a = porId(store.db.anos, Number(t.dataset.id));
     imprimir(montarDocumento(store.db, a.id, { lista: a.snapshot }));
   },
+  'recomecar-ano': async () => {
+    const ano = store.ano;
+    const r = resumo(store.db, ano.id);
+    const decididas = r.total - r.aguardando.length;
+    const res = await dialogo({ titulo: `Recomeçar ${ano.ano} do zero?`, ok: 'Sim, recomeçar', perigo: true,
+      corpo: `<p>Isto desfaz <b>todas</b> as decisões de ${ano.ano}: as <b>${decididas}</b> congregação(ões) já decididas voltam a “aguardando decisão”.</p>
+        <label class="check"><input type="checkbox" name="lideres" checked><span>Também voltar os <b>líderes dos departamentos</b> para os de ${anoAnterior(store.db, ano.id)?.ano ?? 'antes'}</span></label>
+        <p class="dica">Os obreiros cadastrados continuam. Um backup é feito antes, em Mais → Backups.</p>
+        <label>Para confirmar, digite <b>RECOMEÇAR</b><input name="conf" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>` });
+    if (!res) return;
+    if (normalizar(res.conf) !== 'recomecar') { toast('Nada foi alterado: a palavra de confirmação não confere.', { erro: true }); return; }
+    try { await store.acaoOnline({ tipo: 'rpc', fn: 'recomecar_ano', args: { p_ano_id: ano.id, p_lideres: !!res.lideres } }); }
+    catch (e) { toast(e.message, { erro: true }); return; }
+    ui.backups = null; render();
+    toast(`${ano.ano} recomeçado: todas as congregações estão aguardando decisão. Backup guardado.`, { tempo: 9000 });
+  },
   'fechar-ano': async () => {
     const ano = store.ano;
     const r = resumo(store.db, ano.id);
@@ -943,6 +996,11 @@ function telaMais() {
       <div class="grupo-btn">
         ${ano.status === 'aberto' ? '<button class="btn" data-acao="fechar-ano">Fechar este ano (guardar lista final)</button>' : '<button class="btn" data-acao="reabrir-ano">Reabrir este ano</button>'}
       </div>
+      ${ano.status === 'aberto' ? `<div class="zona-perigo">
+        <b>Recomeçar as decisões de ${ano.ano}</b>
+        <p class="dica" style="margin:.2rem 0">Apaga todas as escolhas feitas em ${ano.ano}: as congregações voltam a “aguardando decisão”. Antes, o sistema guarda um backup (dá para voltar em Backups).</p>
+        <button class="btn btn-perigo" data-acao="recomecar-ano">↺ Recomeçar ${ano.ano}…</button>
+      </div>` : ''}
       <form id="form-novo-ano" style="margin-top:.8rem;border-top:1px solid var(--linha);padding-top:.6rem">
         <b>Começar novo ano</b>
         <p class="dica" style="margin:.2rem 0">Todas as congregações começam “aguardando decisão”, com o dirigente do ano anterior ao lado. Feche o ano atual antes.</p>

@@ -102,6 +102,8 @@ export function criarBackendDemo() {
         backup(srv, 'antes de restaurar'); srv.db = JSON.parse(JSON.stringify(b.dados));
       } else if (op.tipo === 'rpc' && op.fn === 'restaurar_dados') {
         backup(srv, 'antes de restaurar'); srv.db = op.args.p_dados.db || op.args.p_dados;
+      } else if (op.tipo === 'rpc' && op.fn === 'recomecar_ano') {
+        backup(srv, 'antes de recomeçar'); aplicar(srv.db, op);
       } else if (op.tipo === 'rpc' && op.fn === 'fazer_backup') {
         backup(srv, op.args.p_motivo || 'manual');
       } else if (op.tipo === 'rpc' && op.fn === 'reverter_alteracao') {

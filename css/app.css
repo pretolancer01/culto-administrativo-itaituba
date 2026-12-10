@@ -367,3 +367,30 @@ h3.subtitulo { font-family: var(--serif); font-size: 1.08rem; margin: 1.2rem 0 .
 /* Departamentos: uma coluna no tablet (nomes inteiros nos campos) */
 @media (min-width: 600px) and (max-width: 899px) { .colunas.colunas-3 { grid-template-columns: minmax(0, 1fr); } }
 @media (min-width: 1600px) { .colunas-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---- Aba Dirigentes (só leitura) ---- */
+.dir-lista { list-style: none; margin: 0; padding: 0; }
+.dir-linha { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; gap: .1rem .5rem; align-items: center;
+  padding: .55rem 0; border-top: 1px solid var(--linha); }
+.dir-linha:first-child { border-top: 0; }
+.dir-num { grid-row: 1 / span 2; color: var(--suave); align-self: start; }
+.dir-cong { font-weight: 700; color: var(--bronze); overflow-wrap: anywhere; }
+.dir-nome { grid-column: 2; font-size: 1.08rem; overflow-wrap: anywhere; }
+.dir-linha .sit { grid-column: 3; grid-row: 1 / span 2; }
+.dir-linha.sem .dir-nome { color: var(--suave); }
+.sit { font-size: .78rem; font-weight: 700; padding: .2rem .55rem; border-radius: 99px; white-space: nowrap; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+.sit-fica { background: #e3f3e7; color: #1f6b35; }
+.sit-novo { background: #e3edfb; color: #1d4f9a; }
+.sit-vago { background: #fff3c4; color: #7a5a00; }
+.sit-aguardando { background: #efe9e4; color: #6b5f55; }
+.zona-perigo { margin-top: .8rem; border-top: 1px solid var(--linha); padding-top: .6rem; }
+label.check { display: flex; gap: .6rem; align-items: flex-start; margin: .6rem 0; font-weight: 400; }
+label.check input { width: 1.4rem; height: 1.4rem; min-height: 0; flex: none; margin-top: .1rem; }
+/* celular: seis abas embaixo */
+@media (max-width: 599px) { .abas { grid-template-columns: repeat(6, 1fr); } .abas button { font-size: .64rem; } }
+/* tablet em pé: seis abas cabem na largura */
+@media (min-width: 600px) and (max-width: 899px) {
+  .abas { gap: .15rem; padding-left: .3rem; padding-right: .3rem; }
+  .abas button { flex: 1 1 0; min-width: 0; padding: .5rem .3rem; font-size: .86rem; gap: .3rem; }
+  .abas button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

@@ -517,6 +517,31 @@ begin
   perform fazer_backup('fechamento do ano ' || (select ano from anos where id = p_ano_id));
 end $$;
 
+-- Recomeçar as decisões de um ano aberto: todas as congregações voltam a
+-- "aguardando decisão"; opcionalmente os líderes dos departamentos voltam a
+-- ser os do ano anterior. Faz um backup antes (pode voltar em Mais -> Backups).
+create or replace function public.recomecar_ano(p_ano_id int, p_lideres boolean default true)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare v_base int; v_ano int;
+begin
+  perform exigir_autorizacao();
+  perform exigir_ano_aberto(p_ano_id);
+  select ano into v_ano from anos where id = p_ano_id;
+  perform fazer_backup('antes de recomeçar ' || v_ano);
+  update alocacoes set pessoa_id = null, situacao = 'aguardando' where ano_id = p_ano_id;
+  if p_lideres then
+    v_base := ano_anterior_id(p_ano_id);
+    delete from lideres where ano_id = p_ano_id;
+    if v_base is not null then
+      insert into lideres (ano_id, departamento_id, nome, pessoa_id, ordem)
+      select p_ano_id, l.departamento_id, l.nome, l.pessoa_id, l.ordem
+        from lideres l join departamentos d on d.id = l.departamento_id and d.ativo
+       where l.ano_id = v_base;
+    end if;
+  end if;
+end $$;
+
 create or replace function public.reabrir_ano(p_ano_id int) returns void
 language plpgsql security definer set search_path = public as $$
 begin

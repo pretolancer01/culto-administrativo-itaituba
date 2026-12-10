@@ -93,6 +93,8 @@ Ao abrir o ano novo, **todas as congregações começam "Aguardando decisão"**.
 
 **Departamentos:** em três blocos, **Diretoria Geral**, **Departamentos Gerais** e **Templo Central**. Ao digitar o líder, a lista sugere os obreiros cadastrados (o cargo sai no documento). Também aceita nomes livres (ex.: irmãs que lideram departamentos). "＋ Adicionar líder" para mais de um. **✎ Editar departamentos** para adicionar, renomear, reordenar, remover ou marcar como pendente.
 
+**Dirigentes:** só consulta. Lista limpa de quem ficou à frente de cada congregação no ano escolhido (por área, com a situação: Fica, Novo, Remanejado de…, Vaga, Aguardando). Filtros: todas, com dirigente, sem dirigente. Os pastores com código também veem.
+
 **Resumo:** quantas aguardam decisão, quantas ficam, vagas, novos e remanejados, quem saiu, e alerta se o mesmo nome aparecer em dois lugares (o banco também impede isso).
 
 ## Impressão e PDF
@@ -104,6 +106,8 @@ Ao abrir o ano novo, **todas as congregações começam "Aguardando decisão"**.
 ## Fechar o ano e começar o próximo
 - **Mais → Ano → Fechar este ano**: guarda a lista final no histórico (consultável e imprimível em "Histórico por ano"). Pode ser reaberto se precisar.
 - **Começar novo ano**: cria o próximo ano com todas as congregações "Aguardando decisão", mostrando o dirigente do ano anterior ao lado de cada uma. Os líderes de departamento são copiados do ano anterior.
+
+- **Recomeçar as decisões do ano** (Mais → Ano, só com o ano aberto): apaga todas as escolhas do ano e deixa as congregações "Aguardando decisão" de novo. Opcional: voltar os líderes de departamento para os do ano anterior. Pede para digitar **RECOMEÇAR** e faz um backup antes (dá para voltar em Backups). O ano anterior e os obreiros cadastrados não mudam.
 
 ## Backup e recuperação
 - **Automático:** a cada hora (quando houve alteração), ao abrir e ao fechar o ano. Ficam 90 dias; os manuais ficam para sempre.
