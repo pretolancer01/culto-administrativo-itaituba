@@ -372,6 +372,9 @@ await teste('documento final: timbrado, siglas e ordem das seções', async () =
   const i = s => doc.indexOf(s);
   assert.ok(i('DIRETORIA GERAL') < i('DIRIGENTES DAS CONGREGAÇÕES') || i('Diretoria Geral') < i('Dirigentes das Congregações'));
   assert.ok(i('Departamentos Gerais') < i('Templo Central') || i('DEPARTAMENTOS GERAIS') < i('TEMPLO CENTRAL'));
+  const j = s => doc.toUpperCase().indexOf(s);
+  assert.ok(j('DIRETORIA GERAL') < j('ÁREA ADMINISTRATIVA') && j('ÁREA ADMINISTRATIVA') < j('DIRIGENTES DAS CONGREGAÇÕES'), 'Área Administrativa logo depois da Diretoria');
+  for (const c of ['Diretor Financeiro', 'Secretária Administrativa', 'Secretário de Expediente', '1ª Tesoureira', '2ª Tesoureira', 'Assistente de Tesouraria', 'Zelador']) assert.ok(doc.includes(c), 'falta ' + c);
   await pc.emulateMedia({ media: 'print' });
   await pc.pdf({ path: SAIDA + 'documento-final.pdf', format: 'A4', printBackground: true, preferCSSPageSize: true });
   await pc.emulateMedia({ media: 'screen' });

@@ -1227,3 +1227,10 @@ drop trigger if exists promocao_acompanha_cargo on public.pessoas;
 create trigger promocao_acompanha_cargo after update of cargo on public.pessoas
   for each row when (old.cargo is distinct from new.cargo)
   execute function public.ajustar_promocao_ao_mudar_cargo();
+
+-- ---------------------------------------------------------------------
+-- Área Administrativa (dez/2026): seção própria, logo depois da Diretoria Geral
+-- (Diretor Financeiro, Secretária Administrativa, Secretário de Expediente, tesoureiras, Assistente de Tesouraria, Zelador)
+alter table public.departamentos drop constraint if exists departamentos_tipo_check;
+alter table public.departamentos add constraint departamentos_tipo_check
+  check (tipo in ('diretoria', 'administrativa', 'geral', 'local'));

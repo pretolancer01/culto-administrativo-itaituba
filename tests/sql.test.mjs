@@ -201,6 +201,7 @@ await teste('departamentos iniciais e tipo "diretoria" aceito', async () => {
   assert.equal((await q(`select 1 from departamentos where tipo='geral'`)).length, 18);
   assert.equal((await q(`select 1 from departamentos where tipo='local'`)).length, 5);
   await q(`insert into departamentos (nome, tipo, ordem) values ('Presidência de teste', 'diretoria', 1)`);
+  await q(`insert into departamentos (nome, tipo, ordem) values ('Zelador de teste', 'administrativa', 1)`);
 });
 
 // ---- acesso somente leitura por código

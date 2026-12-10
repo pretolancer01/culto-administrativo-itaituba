@@ -110,6 +110,7 @@ Ao abrir o ano novo, **todas as congregações começam "Aguardando decisão"**.
 - Se as congregações tiverem **área** preenchida, o documento sai agrupado por área; senão, lista única na ordem cadastrada.
 
 - **Modo púlpito** (Mais → Imprimir, ou na aba Dirigentes): leitura no tablet em letra bem grande, **um item por vez**, na mesma ordem do documento (Diretoria, congregações, departamentos, promoções). Toque à direita ou ◀ ▶ para avançar e voltar; também arrastar para o lado e as setas do teclado. ✕ ou Esc fecha.
+- **Área Administrativa:** seção própria no documento, logo depois da Diretoria Geral (Diretor Financeiro, Secretária Administrativa, Secretário de Expediente, 1ª e 2ª Tesoureira, Assistente de Tesouraria e Zelador). Os líderes se escolhem na aba Departamentos, como os demais.
 - **Tela sempre acesa:** com o sistema aberto, a tela do tablet não apaga sozinha (no app Android, sempre; no navegador, quando o aparelho permite).
 - **Testado em 6 aparelhos ao mesmo tempo** (iPad, Galaxy Tab, Galaxy A55, iPhone SE, Pixel 7, Galaxy S24), com testadores automáticos. Ajustes feitos a partir disso:
   - abas com o nome inteiro no tablet e encurtadas no celular pequeno ("Congreg.", "Deptos."); o ano do topo legível no iPad/iPhone;

@@ -85,6 +85,7 @@ export function montarDocumento(db, anoId, { modo = 'final', mostrarAtual = true
   lista = lista || listaFinal(db, anoId);
   const branco = modo === 'branco';
   const diretoria = lista.departamentos.filter(d => d.tipo === 'diretoria');
+  const administrativa = lista.departamentos.filter(d => d.tipo === 'administrativa');
   const gerais = lista.departamentos.filter(d => d.tipo === 'geral');
   const locais = lista.departamentos.filter(d => d.tipo === 'local');
   // na folha em branco, "atual" é quem estava no ano anterior
@@ -98,6 +99,7 @@ export function montarDocumento(db, anoId, { modo = 'final', mostrarAtual = true
   <article class="documento ${branco ? 'documento-branco' : 'documento-final'}">
     ${cabecalho(cfg, lista, branco ? 'Folha de anotações' : '')}
     ${blocoDepartamentos('Diretoria Geral', diretoria, branco, mostrarAtual, depAtuais)}
+    ${blocoDepartamentos('Área Administrativa', administrativa, branco, mostrarAtual, depAtuais)}
     ${blocoCongregacoes(lista, branco, mostrarAtual, congAtuais)}
     ${blocoDepartamentos('Departamentos Gerais', gerais, branco, mostrarAtual, depAtuais)}
     ${blocoDepartamentos('Templo Central — Departamentos Locais', locais, branco, mostrarAtual, depAtuais)}

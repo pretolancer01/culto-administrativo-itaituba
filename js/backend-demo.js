@@ -27,9 +27,11 @@ function semente() {
   db.congregacoes.forEach((c, i) => db.alocacoes.push({ id: uuid(), ano_id: 1, congregacao_id: c.id,
     pessoa_id: i < dirigentes.length ? db.pessoas[i].id : null, situacao: i < dirigentes.length ? 'permanece' : 'aguardando' }));
   const diretoria = ['1º Vice-Presidente', '2º Vice-Presidente', 'Secretaria Geral', 'Tesouraria Geral', 'Conselho Fiscal'];
+  const administrativa = ['Diretor Financeiro', 'Secretária Administrativa', 'Secretário de Expediente', '1ª Tesoureira', '2ª Tesoureira', 'Assistente de Tesouraria', 'Zelador'];
   const gerais = ['Círculo de Oração', 'Jovens', 'Adolescentes', 'Crianças', 'Missões', 'Escola Bíblica Dominical', 'Som Geral'];
   const locais = ['Jovens', 'Adolescentes', 'Círculo de Oração', 'Crianças'];
   diretoria.forEach((n, i) => db.departamentos.push({ id: uuid(), nome: n, tipo: 'diretoria', ordem: i + 1, ativo: true, pendente: false }));
+  administrativa.forEach((n, i) => db.departamentos.push({ id: uuid(), nome: n, tipo: 'administrativa', ordem: i + 1, ativo: true, pendente: false }));
   gerais.forEach((n, i) => db.departamentos.push({ id: uuid(), nome: n, tipo: 'geral', ordem: i + 1, ativo: true, pendente: false }));
   locais.forEach((n, i) => db.departamentos.push({ id: uuid(), nome: n, tipo: 'local', ordem: i + 1, ativo: true, pendente: false }));
   db.anos[0].snapshot = listaFinal(db, 1);

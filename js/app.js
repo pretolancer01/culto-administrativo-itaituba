@@ -783,7 +783,7 @@ conteudo.addEventListener('submit', e => {
 });
 
 // ======================================================== DEPARTAMENTOS
-const TIPOS_DEP = [['diretoria', 'Diretoria Geral'], ['geral', 'Departamentos Gerais'], ['local', 'Templo Central']];
+const TIPOS_DEP = [['diretoria', 'Diretoria Geral'], ['administrativa', 'Área Administrativa'], ['geral', 'Departamentos Gerais'], ['local', 'Templo Central']];
 function telaDepartamentos() {
   const db = store.db, ano = store.ano;
   if (!ano) return '';
@@ -1447,6 +1447,7 @@ function itensPulpito() {
   const deps = (tipo, secao) => lista.departamentos.filter(d => d.tipo === tipo)
     .forEach(d => itens.push({ secao, titulo: d.nome, nomes: d.lideres.length ? d.lideres : [d.pendente ? 'a definir' : '—'] }));
   deps('diretoria', 'Diretoria Geral');
+  deps('administrativa', 'Área Administrativa');
   lista.congregacoes.forEach((c, i) => itens.push({ secao: 'Dirigentes das Congregações' + (c.area ? ' · ' + c.area : ''), titulo: `${i + 1}. ${c.nome}`, nomes: [c.dirigente || '—'] }));
   deps('geral', 'Departamentos Gerais');
   deps('local', 'Templo Central — Departamentos Locais');
