@@ -97,7 +97,7 @@ Ao abrir o ano novo, **todas as congregações começam "Aguardando decisão"**.
 
 **Dirigentes:** só consulta. Lista limpa de quem ficou à frente de cada congregação no ano escolhido (por área, com a situação: Fica, Novo, Remanejado de…, Vaga, Aguardando). Filtros: todas, com dirigente, sem dirigente. Os pastores com código também veem.
 
-**Promoções:** na aba Obreiros, **⬆ Promover** registra a promoção no culto do ano (ex.: Diácono → Presbítero; Auxiliar → Diácono; irmão → Auxiliar). O sistema sugere o próximo cargo. O cadastro passa a ter o cargo novo, e o ano anterior continua mostrando o antigo. Aparece: quadro **Promoções** no Resumo (com Desfazer), filtro "Promovidos" em Obreiros, selo **⬆ promovido** nos cartões e na aba Dirigentes, e a seção **Promoções** no documento impresso e no modo púlpito. O ✎ do obreiro serve só para corrigir o cadastro (não registra promoção). Recomeçar o ano desfaz as promoções do ano.
+**Promoções:** na aba Obreiros, **⬆ Promover** registra a promoção no culto do ano (ex.: Diácono → Presbítero; Auxiliar → Diácono; irmão → Auxiliar). O sistema sugere o próximo cargo. O cadastro passa a ter o cargo novo, e o ano anterior continua mostrando o antigo. Aparece: quadro **Promoções** no Resumo (com Desfazer), filtro "Promovidos" em Obreiros, selo **⬆ promovido** nos cartões e na aba Dirigentes, e a seção **Promoções** no documento impresso e no modo púlpito. O ✎ do obreiro serve só para corrigir o cadastro (não registra promoção). Recomeçar o ano desfaz as promoções do ano. Se o cargo de um promovido mudar por outro caminho (✎ ou Desfazer do histórico), a promoção acompanha: some se ele voltou ao cargo de antes, ou passa a mostrar o cargo novo. No histórico de alterações, as promoções aparecem por extenso; para desfazê-las, use o quadro Promoções no Resumo.
 
 **Anotação (📝):** em cada congregação, um texto curto para o ano. Só o editor vê; não aparece para os pastores nem no documento.
 
@@ -110,6 +110,7 @@ Ao abrir o ano novo, **todas as congregações começam "Aguardando decisão"**.
 - Se as congregações tiverem **área** preenchida, o documento sai agrupado por área; senão, lista única na ordem cadastrada.
 
 - **Modo púlpito** (Mais → Imprimir, ou na aba Dirigentes): leitura no tablet em letra bem grande, **um item por vez**, na mesma ordem do documento (Diretoria, congregações, departamentos, promoções). Toque à direita ou ◀ ▶ para avançar e voltar; também arrastar para o lado e as setas do teclado. ✕ ou Esc fecha.
+- **Tela sempre acesa:** com o sistema aberto, a tela do tablet não apaga sozinha (no app Android, sempre; no navegador, quando o aparelho permite).
 - **Lembrete de backup:** o Resumo avisa quando faz mais de 7 dias que você não baixa o arquivo de backup neste aparelho, com o botão "Baixar agora".
 
 ## Fechar o ano e começar o próximo

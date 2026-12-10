@@ -291,6 +291,28 @@ await teste('PROMOÇÃO: guarda cargo de antes e o novo; ano fechado mantém a s
   assert.equal((await q(`select 1 from promocoes`)).length, 0);
 });
 
+await teste('PROMOÇÃO acompanha o cargo: ✎ do cadastro e Desfazer do histórico não deixam promoção errada', async () => {
+  await comoUsuario('elias@exemplo.com');
+  const pid = (await um(`select id from pessoas where nome = 'Pedro Souza'`)).id;
+  await q(`select promover_obreiro($1, $2, 'Presbítero')`, [ano, pid]);
+  // ✎ troca para outro cargo: a promoção passa a mostrar o cargo novo
+  await q(`update pessoas set cargo = 'Pastor' where id = $1`, [pid]);
+  assert.deepEqual(await um(`select cargo_anterior, cargo_novo from promocoes where pessoa_id = $1`, [pid]), { cargo_anterior: 'Diácono', cargo_novo: 'Pastor' });
+  // Desfazer do histórico (volta para Presbítero) acompanha também
+  const aud = (await um(`select id from auditoria where tabela = 'pessoas' and registro_id = $1::text order by id desc limit 1`, [pid])).id;
+  await q(`select reverter_alteracao($1)`, [aud]);
+  assert.equal((await um(`select cargo_novo from promocoes where pessoa_id = $1`, [pid])).cargo_novo, 'Presbítero');
+  // voltar ao cargo de antes pelo ✎ apaga a promoção
+  await q(`update pessoas set cargo = 'Diácono' where id = $1`, [pid]);
+  assert.equal((await q(`select 1 from promocoes where pessoa_id = $1`, [pid])).length, 0);
+  // promover e desfazer pelos caminhos normais continuam iguais
+  await q(`select promover_obreiro($1, $2, 'Presbítero')`, [ano, pid]);
+  assert.equal((await um(`select cargo_novo from promocoes where pessoa_id = $1`, [pid])).cargo_novo, 'Presbítero');
+  await q(`select desfazer_promocao($1, $2)`, [ano, pid]);
+  assert.equal((await um(`select cargo from pessoas where id = $1`, [pid])).cargo, 'Diácono');
+  assert.equal((await q(`select 1 from promocoes`)).length, 0);
+});
+
 await teste('LISTA FINAL: dirigente e líder saem com a sigla do cargo', async () => {
   await comoUsuario('elias@exemplo.com');
   await q(`select decidir_fica($1, $2)`, [ano, await cong('Congregação Alfa')]);

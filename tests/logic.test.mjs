@@ -1,6 +1,6 @@
 // Testa as regras em JavaScript (usadas na tela e quando a internet cai).
 import assert from 'node:assert/strict';
-import { vazio, rpc, resumo, sugestoes, alocacao, lerListaTexto, listaFinal, obreiros, nomeComCargo, situacaoObreiro, proximoCargo, cargoNoAno, promocoesDoAno } from '../js/logic.js';
+import { vazio, rpc, resumo, sugestoes, alocacao, lerListaTexto, listaFinal, obreiros, nomeComCargo, situacaoObreiro, proximoCargo, cargoNoAno, promocoesDoAno, promocaoDe, aplicar } from '../js/logic.js';
 
 let falhas = 0;
 const teste = (n, fn) => { try { fn(); console.log('  ok  ' + n); } catch (e) { falhas++; console.log('  FALHOU  ' + n + '\n        ' + e.message); } };
@@ -119,6 +119,16 @@ teste('promoção: guarda o antes e o novo, o ano anterior mostra o cargo antigo
   rpc.recomecar_ano(db, { p_ano_id: ano, p_lideres: false });
   assert.equal(p.cargo, antes); assert.equal(promocoesDoAno(db, ano).length, 0);
   assert.equal(proximoCargo('Auxiliar'), 'Diácono'); assert.equal(proximoCargo('Diácono'), 'Presbítero'); assert.equal(proximoCargo(null), 'Auxiliar'); assert.equal(proximoCargo('Pastor'), null);
+});
+teste('promoção acompanha o cargo trocado pelo ✎ (igual ao banco)', () => {
+  const p = db.pessoas.find(x => x.cargo === 'Diácono');
+  rpc.promover_obreiro(db, { p_ano_id: ano, p_pessoa_id: p.id, p_cargo_novo: 'Presbítero' });
+  aplicar(db, { tipo: 'update', tabela: 'pessoas', id: p.id, patch: { cargo: 'Pastor' } });
+  assert.equal(promocaoDe(db, ano, p.id).cargo_novo, 'Pastor');
+  aplicar(db, { tipo: 'update', tabela: 'pessoas', id: p.id, patch: { cargo: 'Diácono' } });
+  assert.equal(promocaoDe(db, ano, p.id), undefined, 'voltou ao cargo de antes: promoção some');
+  aplicar(db, { tipo: 'update', tabela: 'pessoas', id: p.id, patch: { nome_completo: 'Teste' } });
+  assert.equal(p.cargo, 'Diácono');
 });
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTodos os testes das regras passaram.');
 process.exit(falhas ? 1 : 0);

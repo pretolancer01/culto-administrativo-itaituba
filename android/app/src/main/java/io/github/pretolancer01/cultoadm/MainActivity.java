@@ -17,6 +17,7 @@ import android.print.PrintAttributes;
 import android.print.PrintManager;
 import android.provider.Settings;
 import android.view.View;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
@@ -136,6 +137,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle estado) {
         super.onCreate(estado);
+        // a tela não apaga enquanto o app está aberto (leitura no púlpito, decisões no culto)
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);
         web.setBackgroundColor(0xFFFDEFDF);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);

@@ -183,8 +183,23 @@ async function abrirSistema() {
     if (ev.tipo === 'revogado') encerrarLeitura(ev.mensagem);
   });
   renderStatus(); render();
+  manterTelaLigada();
   await store.iniciar();
 }
+
+// Tela sempre acesa enquanto o sistema está aberto (no app Android isso já vem do próprio app).
+// O navegador solta o pedido quando a aba some; ao voltar, pede de novo.
+let travaTela = null;
+async function manterTelaLigada() {
+  if (nativo || !('wakeLock' in navigator) || document.hidden || travaTela) return;
+  try {
+    travaTela = await navigator.wakeLock.request('screen');
+    travaTela.addEventListener('release', () => { travaTela = null; });
+  } catch { travaTela = null; /* aparelho não permitiu (ex.: bateria fraca) */ }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && store) manterTelaLigada(); });
+// alguns navegadores (Safari) só liberam depois de um toque na tela
+document.addEventListener('pointerdown', () => { if (store) manterTelaLigada(); }, { passive: true });
 
 async function encerrarLeitura(msg) {
   sessionStorage.setItem('culto-adm-aviso', msg || 'Acesso encerrado.');
@@ -1344,7 +1359,9 @@ function telaHistorico() {
   return `<table class="tabela"><thead><tr><th>Quando / quem</th><th>O quê</th><th></th></tr></thead><tbody>${ui.historico.map(a => `
     <tr class="${a.revertido ? 'revertido' : ''}"><td><small>${dataHora(a.quando)}<br>${h((a.usuario || '').split('@')[0])}</small></td>
     <td>${h(descrever(a))}</td>
-    <td>${a.revertido || a.tabela === 'sistema' ? '' : `<button class="btn btn-peq" data-acao="desfazer" data-id="${a.id}">Desfazer</button>`}</td></tr>`).join('')}</tbody></table>`;
+    <td>${a.revertido || a.tabela === 'sistema' ? '' : a.tabela === 'promocoes'
+      ? '<small class="dica">desfaça no Resumo, em Promoções</small>'
+      : `<button class="btn btn-peq" data-acao="desfazer" data-id="${a.id}">Desfazer</button>`}</td></tr>`).join('')}</tbody></table>`;
 }
 
 function telaBackups() {
@@ -1378,6 +1395,8 @@ function descrever(a) {
         const partes = [];
         if (a.antes.pessoa_id !== a.depois.pessoa_id) partes.push(`${nomeP(a.antes.pessoa_id)} → ${nomeP(a.depois.pessoa_id)}`);
         if (a.antes.situacao !== a.depois.situacao) partes.push(`${SITUACOES[a.antes.situacao] || a.antes.situacao} → ${SITUACOES[a.depois.situacao] || a.depois.situacao}`);
+        if (!partes.length && (a.antes.observacao || null) !== (a.depois.observacao || null))
+          return `${nomeC(x.congregacao_id)} (${ano}): ${a.depois.observacao ? 'anotação salva' : 'anotação apagada'}`;
         return `${nomeC(x.congregacao_id)} (${ano}): ${partes.join('; ')}`;
       }
       return `${nomeC(x.congregacao_id)} (${ano}): ${a.acao === 'incluiu' ? 'dirigente ' + nomeP(x.pessoa_id) : 'registro excluído'}`;
@@ -1394,6 +1413,12 @@ function descrever(a) {
     case 'departamentos': return `Departamento ${x.nome}: ${a.acao}`;
     case 'congregacoes': return `Congregação ${x.nome}: ${a.acao}`;
     case 'anos': return `Ano ${x.ano}: ${a.acao === 'alterou' && a.antes.status !== a.depois.status ? (a.depois.status === 'fechado' ? 'fechado' : 'reaberto') : a.acao}`;
+    case 'promocoes': {
+      const quem = nomeP(x.pessoa_id), ano = porId(db.anos, x.ano_id)?.ano || '';
+      if (a.acao === 'incluiu') return `Promoção (${ano}): ${quem}, ${descreverCargo(x.cargo_anterior)} → ${x.cargo_novo}`;
+      if (a.acao === 'alterou') return `Promoção (${ano}): ${quem} agora → ${x.cargo_novo}`;
+      return `Promoção desfeita (${ano}): ${quem}`;
+    }
     case 'configuracoes': return 'Cabeçalho do documento alterado';
     case 'sistema': return a.acao;
     default: return `${a.tabela}: ${a.acao}`;

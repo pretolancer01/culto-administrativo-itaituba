@@ -413,11 +413,25 @@ export function aplicarTabela(db, op) {
       const outro = pessoaPorNome(db, op.patch.nome);
       if (outro && outro.id !== op.id) throw new Error(`Já existe um cadastro com o nome "${outro.nome}".`);
     }
-    const atual = porId(lista, op.id); if (atual) Object.assign(atual, op.patch);
+    const atual = porId(lista, op.id);
+    const cargoAntes = atual?.cargo ?? null;
+    if (atual) Object.assign(atual, op.patch);
+    if (op.tabela === 'pessoas' && atual && 'cargo' in op.patch && (op.patch.cargo ?? null) !== cargoAntes) ajustarPromocao(db, atual);
   } else if (op.tipo === 'delete') {
     const i = lista.findIndex(x => x.id === op.id); if (i >= 0) lista.splice(i, 1);
     if (op.tabela === 'departamentos') db.lideres = db.lideres.filter(l => l.departamento_id !== op.id);
   }
+}
+
+// Igual ao gatilho do banco: se o cargo de um promovido muda por fora do "Promover",
+// a promoção do ano aberto acompanha (some se voltou ao cargo de antes).
+function ajustarPromocao(db, p) {
+  const abertos = new Set(db.anos.filter(a => a.status === 'aberto').map(a => a.id));
+  db.promocoes = (db.promocoes || []).filter(pr => {
+    if (pr.pessoa_id !== p.id || !abertos.has(pr.ano_id)) return true;
+    if (!p.cargo || normalizar(p.cargo) === normalizar(pr.cargo_anterior || '')) return false;
+    pr.cargo_novo = p.cargo; return true;
+  });
 }
 
 export function aplicar(db, op) {

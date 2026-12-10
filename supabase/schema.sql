@@ -1203,3 +1203,27 @@ grant execute on function public.promover_obreiro(int, uuid, text), public.desfa
   public.recomecar_ano(int, boolean), public.sigla_cargo(text), public.nome_com_cargo(text, text) to authenticated;
 revoke execute on function public.montar_lista_final(int) from authenticated;
 grant execute on function public.leitura_dados(text, bigint) to anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- Cargo e promoção sempre combinando (versão 3)
+-- Se o cargo de um promovido mudar por outro caminho (✎ do cadastro ou
+-- "Desfazer" do histórico), a promoção do ano aberto acompanha:
+--   voltou ao cargo de antes (ou ficou sem cargo) → a promoção some;
+--   outro cargo → a promoção passa a mostrar esse cargo novo.
+-- ---------------------------------------------------------------------
+create or replace function public.ajustar_promocao_ao_mudar_cargo() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from promocoes pr using anos a
+   where a.id = pr.ano_id and a.status = 'aberto' and pr.pessoa_id = new.id
+     and (new.cargo is null or normalizar(new.cargo) = normalizar(coalesce(pr.cargo_anterior, '')));
+  update promocoes pr set cargo_novo = new.cargo from anos a
+   where a.id = pr.ano_id and a.status = 'aberto' and pr.pessoa_id = new.id
+     and new.cargo is not null and pr.cargo_novo is distinct from new.cargo;
+  return null;
+end $$;
+revoke execute on function public.ajustar_promocao_ao_mudar_cargo() from public, anon, authenticated;
+drop trigger if exists promocao_acompanha_cargo on public.pessoas;
+create trigger promocao_acompanha_cargo after update of cargo on public.pessoas
+  for each row when (old.cargo is distinct from new.cargo)
+  execute function public.ajustar_promocao_ao_mudar_cargo();
