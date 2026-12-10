@@ -216,7 +216,9 @@ function renderStatus() {
   const n = store.fila.length;
   const txt = { online: leitura() ? '● Ao vivo' : '● Sincronizado', sincronizando: `↻ Enviando${n ? ` (${n})` : ''}`,
     offline: `⚠ Sem internet${n ? ` · ${n} pendente${n > 1 ? 's' : ''}` : ''}`, erro: '⚠ Erro', carregando: '… Carregando' }[store.status];
-  el.textContent = txt; el.className = 'status ' + store.status;
+  // no celular estreito fica só o símbolo (●, ↻, ⚠); o texto completo vai no título
+  el.innerHTML = `<span class="status-ic">${h(txt.slice(0, 1))}</span><span class="status-txt">${h(txt.slice(1))}</span>`;
+  el.title = txt.slice(1).trim(); el.className = 'status ' + store.status;
 }
 
 const anoFechado = () => store.ano?.status !== 'aberto';
@@ -709,7 +711,7 @@ function telaObreiros() {
         <small class="dica">${[p.nome_completo && normalizar(p.nome_completo) !== normalizar(p.nome) ? h(p.nome_completo) : '', onde ? 'congrega em ' + h(onde) : ''].filter(Boolean).join(' · ')}</small>
         <div class="obreiro-sits">${sits.join(' ')}</div>
       </div>
-      ${leitura() ? '' : `<span class="grupo-btn" style="margin:0;flex-wrap:nowrap">
+      ${leitura() ? '' : `<span class="grupo-btn obreiro-acoes">
         ${!trava ? `<button class="btn btn-peq" data-acao="promover" data-pessoa="${p.id}" title="Promover no culto de ${ano.ano}">⬆ Promover</button>` : ''}
         ${!trava && !o.dirigente ? `<button class="btn btn-peq" data-acao="alocar" data-pessoa="${p.id}">Colocar em…</button>` : ''}
         <button class="btn btn-peq btn-icone" data-acao="editar-pessoa" data-pessoa="${p.id}" title="Editar cadastro e cargo">✎</button>
@@ -1167,7 +1169,7 @@ function telaMais() {
     <div class="cartao"><h3 class="subtitulo" style="margin-top:0">📋 Cadastro de congregações (${congs.length})</h3>
       <p class="dica">Área é opcional: se preenchida, o documento sai agrupado por área; se vazia, sai em lista única nesta ordem.</p>
       <datalist id="areas">${areas.map(a => `<option value="${h(a)}">`).join('')}</datalist>
-      <table class="tabela"><tbody>${congs.map((c, i) => `<tr>
+      <table class="tabela tabela-congs"><tbody>${congs.map((c, i) => `<tr>
         <td style="width:1.8rem;color:var(--suave)">${i + 1}.</td>
         <td><input data-campo="cong-nome" data-id="${c.id}" value="${h(c.nome)}" aria-label="Nome"><input data-campo="cong-area" data-id="${c.id}" value="${h(c.area || '')}" list="areas" placeholder="Área (opcional)" style="margin-top:.25rem;min-height:36px;font-size:.88rem" aria-label="Área"></td>
         <td style="white-space:nowrap"><button class="btn btn-icone btn-peq" data-acao="cong-mover" data-id="${c.id}" data-d="-1" ${i === 0 ? 'disabled' : ''}>↑</button><button class="btn btn-icone btn-peq" data-acao="cong-mover" data-id="${c.id}" data-d="1" ${i === congs.length - 1 ? 'disabled' : ''}>↓</button><button class="btn btn-icone btn-peq btn-perigo" data-acao="cong-remover" data-id="${c.id}" title="Remover">🗑</button></td>

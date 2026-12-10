@@ -443,3 +443,29 @@ body.com-pulpito { overflow: hidden; }
 @media print { .pulpito { display: none !important; } }
 .pulpito-corpo.varios .pulpito-nome { font-size: clamp(1.8rem, 5.5vw, 3.6rem); }
 .pulpito-corpo.muitos .pulpito-nome { font-size: clamp(1.4rem, 4vw, 2.6rem); }
+
+/* ---- Obreiros: nome e etiquetas com a largura toda; botões embaixo no celular ---- */
+.lista-obreiros .obreiro { flex-wrap: wrap; }
+.obreiro-info { flex: 1 1 18rem; }
+.obreiro-acoes { margin: 0; flex-wrap: wrap; justify-content: flex-end; flex: 0 1 auto; }
+.lista-nomes li .cargo, .lista-nomes li .selo-promo { overflow-wrap: normal; white-space: nowrap; }
+.obreiro-sits .sit { max-width: none; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+@media (max-width: 599px) {
+  .obreiro-acoes { flex: 1 1 100%; justify-content: stretch; }
+  .obreiro-acoes .btn { flex: 1 1 auto; }
+  .obreiro-acoes .btn-icone { flex: 0 0 auto; }
+}
+/* botões largos com texto comprido quebram a linha em vez de cortar */
+.btn-sequencia { white-space: normal; height: auto; padding-top: .6rem; padding-bottom: .6rem; text-align: center; line-height: 1.25; }
+@media (max-width: 399px) {
+  .status .status-txt { display: none; }
+  .status { padding: .2rem .5rem; }
+  .topo-logo { max-width: 34vw; }
+}
+/* Mais → cadastro de congregações no celular: campos com a largura toda, botões embaixo */
+@media (max-width: 599px) {
+  .tabela-congs tr { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: .3rem .4rem; padding: .5rem 0; border-bottom: 1px solid var(--linha); }
+  .tabela-congs td { display: block; padding: 0; border: 0; width: auto !important; }
+  .tabela-congs td:first-child { grid-row: 1 / span 2; padding-top: .7rem; }
+  .tabela-congs td:last-child { grid-column: 2; display: flex; gap: .4rem; justify-content: flex-end; white-space: normal !important; }
+}

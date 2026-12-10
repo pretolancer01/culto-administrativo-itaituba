@@ -532,6 +532,15 @@ await teste('layout do celular: menu embaixo', async () => {
   const { c, p } = await capturas('celular', CELULAR);
   const menu = await p.locator('#abas').boundingBox();
   assert.ok(menu.y > 700, 'menu embaixo');
+  // obreiros: nome e etiquetas com a largura toda (botões embaixo), nada espremido
+  await p.click('[data-aba=obreiros]'); await p.waitForSelector('.obreiro');
+  const info = await p.locator('.obreiro-info').first().boundingBox();
+  assert.ok(info.width > CELULAR.width * 0.7, `nome do obreiro espremido (${Math.round(info.width)}px)`);
+  const cargo = await p.locator('.obreiro .cargo').first().boundingBox();
+  assert.ok(cargo.height < 40, 'cargo numa linha só');
+  await p.click('[data-aba=dirigentes]');
+  const larg = await p.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(larg <= CELULAR.width + 1, `aba Dirigentes mais larga que a tela (${larg}px)`);
   await c.close();
 });
 await teste('layout do computador', async () => { const { c } = await capturas('computador', COMPUTADOR); await c.close(); });
