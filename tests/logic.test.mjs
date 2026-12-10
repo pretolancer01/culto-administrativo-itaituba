@@ -1,6 +1,6 @@
 // Testa as regras em JavaScript (usadas na tela e quando a internet cai).
 import assert from 'node:assert/strict';
-import { vazio, rpc, resumo, sugestoes, alocacao, lerListaTexto, listaFinal, obreiros, nomeComCargo, situacaoObreiro } from '../js/logic.js';
+import { vazio, rpc, resumo, sugestoes, alocacao, lerListaTexto, listaFinal, obreiros, nomeComCargo, situacaoObreiro, proximoCargo, cargoNoAno, promocoesDoAno } from '../js/logic.js';
 
 let falhas = 0;
 const teste = (n, fn) => { try { fn(); console.log('  ok  ' + n); } catch (e) { falhas++; console.log('  FALHOU  ' + n + '\n        ' + e.message); } };
@@ -100,6 +100,25 @@ teste('recomeçar o ano: tudo volta a aguardar e os líderes voltam aos do ano a
   rpc.recomecar_ano(db, { p_ano_id: ano, p_lideres: false });
   assert.ok(db.lideres.some(l => l.id === 'lx'), 'sem a opção, líderes ficam');
   assert.throws(() => rpc.recomecar_ano(db, { p_ano_id: base }), /fechado/);
+});
+teste('promoção: guarda o antes e o novo, o ano anterior mostra o cargo antigo, e recomeçar desfaz', () => {
+  const p = db.pessoas.find(x => x.cargo === 'Diácono') || db.pessoas[0];
+  const antes = p.cargo;
+  const base = db.anos.find(a => a.ano === 2026).id;
+  const r = rpc.promover_obreiro(db, { p_ano_id: ano, p_pessoa_id: p.id, p_cargo_novo: proximoCargo(antes) });
+  assert.equal(r.cargo_anterior, antes);
+  assert.equal(p.cargo, proximoCargo(antes));
+  assert.equal(cargoNoAno(db, p, base), antes, '2026 continua com o cargo antigo');
+  assert.equal(listaFinal(db, ano).promocoes[0].cargo_novo, p.cargo);
+  assert.throws(() => rpc.promover_obreiro(db, { p_ano_id: base, p_pessoa_id: p.id, p_cargo_novo: 'Pastor' }), /fechado/);
+  rpc.promover_obreiro(db, { p_ano_id: ano, p_pessoa_id: p.id, p_cargo_novo: antes || 'Auxiliar' });
+  assert.equal(promocoesDoAno(db, ano).length, antes ? 0 : 1);
+  rpc.desfazer_promocao(db, { p_ano_id: ano, p_pessoa_id: p.id });
+  assert.equal(p.cargo, antes);
+  rpc.promover_obreiro(db, { p_ano_id: ano, p_pessoa_id: p.id, p_cargo_novo: 'Pastor' });
+  rpc.recomecar_ano(db, { p_ano_id: ano, p_lideres: false });
+  assert.equal(p.cargo, antes); assert.equal(promocoesDoAno(db, ano).length, 0);
+  assert.equal(proximoCargo('Auxiliar'), 'Diácono'); assert.equal(proximoCargo('Diácono'), 'Presbítero'); assert.equal(proximoCargo(null), 'Auxiliar'); assert.equal(proximoCargo('Pastor'), null);
 });
 console.log(falhas ? `\n${falhas} falha(s)` : '\nTodos os testes das regras passaram.');
 process.exit(falhas ? 1 : 0);

@@ -408,3 +408,38 @@ label.check input { width: 1.4rem; height: 1.4rem; min-height: 0; flex: none; ma
 .seq-fim { text-align: center; padding: 1.4rem 1rem; }
 .seq-grande { font-size: 1.3rem; font-weight: 700; color: var(--verde, #1f6b35); }
 .btn-grande { min-height: 60px; font-size: 1.15rem; padding: 0 1.4rem; }
+
+/* ---- Promoções ---- */
+.selo-promo { display: inline-block; font-size: .74rem; font-weight: 700; padding: .12rem .5rem; border-radius: 99px;
+  background: #efe3ff; color: #5b2a9a; white-space: nowrap; vertical-align: middle; }
+.cartao-promocoes .lista-nomes li { align-items: center; }
+
+/* ---- Anotação por congregação (só o editor vê) ---- */
+.cong-cab { display: flex; align-items: center; gap: .4rem; }
+.cong-cab .cong-nome { flex: 1; }
+.btn-anotar { opacity: .45; min-height: 36px; min-width: 36px; padding: 0; }
+.btn-anotar.tem { opacity: 1; }
+.cong-anotacao { font-size: .88rem; color: var(--suave); background: var(--papel, #fffaf0); border-left: 3px solid var(--ouro, #c9a227);
+  padding: .3rem .55rem; border-radius: 6px; margin: .1rem 0 .5rem; overflow-wrap: anywhere; font-style: italic; }
+.lembrete-backup { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+
+/* ---- Modo púlpito ---- */
+body.com-pulpito { overflow: hidden; }
+.pulpito { position: fixed; inset: 0; z-index: 100; background: #fdf6ea; color: #2a1d10; display: flex; flex-direction: column;
+  user-select: none; -webkit-user-select: none; }
+.pulpito[hidden] { display: none; }
+.pulpito-topo { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .8rem 1.2rem;
+  background: linear-gradient(90deg, #7a4302, #a0650f); color: #fff; font-size: 1.05rem; font-weight: 600; }
+.pulpito-topo span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pulpito-fechar { background: rgba(255,255,255,.2); color: #fff; border: 0; border-radius: 10px; font-size: 1.3rem; min-width: 48px; min-height: 48px; cursor: pointer; }
+.pulpito-corpo { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 1.5rem; gap: .6rem; }
+.pulpito-titulo { font-family: var(--titulo, Georgia, serif); color: #7a4302; font-weight: 700; font-size: clamp(1.8rem, 6vw, 4rem); line-height: 1.15; overflow-wrap: anywhere; }
+.pulpito-nome { font-size: clamp(2.2rem, 8vw, 5.4rem); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.pulpito-corpo.capa .pulpito-nome { font-size: clamp(1.4rem, 4vw, 2.6rem); font-weight: 400; color: #6b5f55; }
+.pulpito-nav { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; padding: .8rem 1.2rem 1.2rem; }
+.pulpito-nav button { min-height: 64px; font-size: 1.25rem; font-weight: 700; border-radius: 14px; border: 2px solid #c9a227; background: #fff; color: #7a4302; cursor: pointer; }
+.pulpito-nav button:last-child { background: #7a4302; color: #fff; border-color: #7a4302; }
+.pulpito-nav button:disabled { opacity: .35; }
+@media print { .pulpito { display: none !important; } }
+.pulpito-corpo.varios .pulpito-nome { font-size: clamp(1.8rem, 5.5vw, 3.6rem); }
+.pulpito-corpo.muitos .pulpito-nome { font-size: clamp(1.4rem, 4vw, 2.6rem); }

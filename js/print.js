@@ -1,6 +1,6 @@
 // Monta o documento de leitura no púlpito e a folha em branco para a reunião.
 import { imprimirNoApp } from './nativo.js';
-import { listaFinal, dirigenteAnterior, nomeComCargo, congregacoesAtivas, anoAnterior, departamentosAtivos, lideresDe, nomeLider } from './logic.js';
+import { listaFinal, dirigenteAnterior, nomeComCargo, nomeNoAno, sigla, congregacoesAtivas, anoAnterior, departamentosAtivos, lideresDe, nomeLider } from './logic.js';
 
 const LOGO_PADRAO = 'img/logo.png';
 
@@ -62,6 +62,16 @@ function blocoCongregacoes(lista, branco, mostrarAtual, atuais) {
   return html + '</section>';
 }
 
+// Promoções do ano: "Dc. Fulano — Diácono → Presbítero"
+function blocoPromocoes(promocoes) {
+  if (!promocoes?.length) return '';
+  const itens = promocoes.map(x => `<div class="item item-promo">
+    <span class="item-rotulo">${esc([sigla(x.cargo_anterior), x.nome].filter(Boolean).join(' '))}</span>
+    <span class="item-pontos"></span>
+    <span class="item-valor"><span>${esc(x.cargo_anterior || 'Irmão')} → ${esc(x.cargo_novo)}</span></span></div>`).join('');
+  return `<section class="secao"><h2>Promoções</h2>${itens}</section>`;
+}
+
 function blocoDepartamentos(titulo, deps, branco, mostrarAtual, atuais) {
   if (!deps.length) return '';
   const itens = deps.map(d => branco
@@ -80,8 +90,8 @@ export function montarDocumento(db, anoId, { modo = 'final', mostrarAtual = true
   // na folha em branco, "atual" é quem estava no ano anterior
   let congAtuais = null, depAtuais = null;
   if (branco && anoId != null) {
-    congAtuais = new Map(congregacoesAtivas(db).map(c => [c.nome, nomeComCargo(dirigenteAnterior(db, anoId, c.id)) || '']));
     const prev = anoAnterior(db, anoId);
+    congAtuais = new Map(congregacoesAtivas(db).map(c => { const d = dirigenteAnterior(db, anoId, c.id); return [c.nome, (prev ? nomeNoAno(db, d, prev.id) : nomeComCargo(d)) || '']; }));
     if (prev) depAtuais = new Map(departamentosAtivos(db).map(d => [d.nome, lideresDe(db, prev.id, d.id).map(l => nomeLider(db, l))]));
   }
   return `
@@ -91,6 +101,7 @@ export function montarDocumento(db, anoId, { modo = 'final', mostrarAtual = true
     ${blocoCongregacoes(lista, branco, mostrarAtual, congAtuais)}
     ${blocoDepartamentos('Departamentos Gerais', gerais, branco, mostrarAtual, depAtuais)}
     ${blocoDepartamentos('Templo Central — Departamentos Locais', locais, branco, mostrarAtual, depAtuais)}
+    ${branco ? '' : blocoPromocoes(lista.promocoes)}
     ${branco ? '' : `
     <div class="assinatura">
       <div class="assinatura-linha"></div>

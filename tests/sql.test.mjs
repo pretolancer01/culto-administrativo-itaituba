@@ -68,7 +68,7 @@ await teste('ano novo começa sem dirigentes, tudo "aguardando decisão"', async
   assert.equal(await situacao('Congregação Delta'), 'aguardando');
   const snap = await um(`select snapshot from anos where id = $1`, [base]);
   assert.equal(snap.snapshot.congregacoes.length, 4);
-  assert.equal(snap.snapshot.congregacoes[0].dirigente, 'João Silva');
+  assert.equal(snap.snapshot.congregacoes[0].dirigente, 'Pb. João Silva');
 });
 
 await teste('FICA: o dirigente do ano anterior continua, como "permanece"', async () => {
@@ -265,6 +265,38 @@ await teste('PRIVACIDADE: usuário logado mas não autorizado não vê nada', as
   await assert.rejects(q(`insert into pessoas (nome) values ('Invasor')`), /row-level security/);
   await assert.rejects(q(`select dados_completos()`), /Acesso negado/);
   await assert.rejects(q(`select montar_lista_final(1)`), /permission denied/);
+});
+
+await teste('PROMOÇÃO: guarda cargo de antes e o novo; ano fechado mantém a sigla antiga; desfazer volta', async () => {
+  await comoUsuario('elias@exemplo.com');
+  const pid = (await um(`select id from pessoas where nome = 'Pedro Souza'`)).id;
+  const r = (await um(`select promover_obreiro($1, $2, 'Presbítero') as r`, [ano, pid])).r;
+  assert.equal(r.cargo_anterior, 'Diácono');
+  assert.equal((await um(`select cargo from pessoas where id = $1`, [pid])).cargo, 'Presbítero');
+  // trocar de novo mantém o cargo original; voltar ao original apaga a promoção
+  await q(`select promover_obreiro($1, $2, 'Evangelista')`, [ano, pid]);
+  assert.deepEqual(await um(`select cargo_anterior, cargo_novo from promocoes where pessoa_id = $1`, [pid]), { cargo_anterior: 'Diácono', cargo_novo: 'Evangelista' });
+  await q(`select promover_obreiro($1, $2, 'Diácono')`, [ano, pid]);
+  assert.equal((await q(`select 1 from promocoes where pessoa_id = $1`, [pid])).length, 0);
+  await assert.rejects(q(`select promover_obreiro($1, $2, 'Diácono')`, [ano, pid]), /já é Diácono/);
+  await q(`select promover_obreiro($1, $2, 'Presbítero')`, [ano, pid]);
+  await comoAdmin(); const lf = (await um(`select montar_lista_final($1) as l`, [ano])).l; await comoUsuario('elias@exemplo.com');
+  assert.deepEqual(lf.promocoes.map(p => [p.nome, p.cargo_anterior, p.cargo_novo]), [['Pedro Souza', 'Diácono', 'Presbítero']]);
+  await assert.rejects(q(`select promover_obreiro($1, $2, 'Pastor')`, [base, pid]), /fechado/);
+  await q(`select desfazer_promocao($1, $2)`, [ano, pid]);
+  assert.equal((await um(`select cargo from pessoas where id = $1`, [pid])).cargo, 'Diácono');
+  await q(`select promover_obreiro($1, $2, 'Presbítero')`, [ano, pid]);
+  await q(`select recomecar_ano($1, false)`, [ano]);
+  assert.equal((await um(`select cargo from pessoas where id = $1`, [pid])).cargo, 'Diácono', 'recomeçar desfaz promoções');
+  assert.equal((await q(`select 1 from promocoes`)).length, 0);
+});
+
+await teste('LISTA FINAL: dirigente e líder saem com a sigla do cargo', async () => {
+  await comoUsuario('elias@exemplo.com');
+  await q(`select decidir_fica($1, $2)`, [ano, await cong('Congregação Alfa')]);
+  await comoAdmin();
+  const l = (await um(`select montar_lista_final($1) as l`, [ano])).l;
+  assert.match(l.congregacoes.find(c => c.nome === 'Congregação Alfa').dirigente, /^(Pr|Pb)\. João Silva$/);
 });
 
 await teste('configuração inicial num banco vazio', async () => {

@@ -288,6 +288,58 @@ await teste('busca mostra quem já foi escolhido, avisando onde está (Enter nã
   await pc.keyboard.press('Escape');
 });
 
+await teste('promoção: Diácono → Presbítero aparece no Resumo, no filtro, no selo e no documento', async () => {
+  await pc.click('[data-aba=obreiros]');
+  await pc.fill('#busca-obreiro', 'Davi Nunes');
+  const linha = pc.locator('.obreiro', { hasText: 'Davi Nunes' });
+  await linha.locator('[data-acao=promover]').click();
+  assert.equal(await pc.locator('#dialogo select[name=cargo]').inputValue(), 'Presbítero', 'sugere o próximo cargo');
+  await pc.click('#dialogo button[value=ok]');
+  await pc.waitForSelector('.toast >> text=Diácono → Presbítero');
+  assert.ok((await linha.innerText()).includes('Diácono → Presbítero'));
+  await pc.selectOption('#filtro-situacao', 'promovido');
+  assert.equal(await pc.locator('.obreiro').count(), 1);
+  await pc.selectOption('#filtro-situacao', ''); await pc.fill('#busca-obreiro', '');
+  await pc.click('[data-aba=resumo]');
+  const quadro = await pc.locator('.cartao-promocoes').innerText();
+  assert.ok(quadro.includes('Dc. Davi Nunes') && quadro.includes('Pb. Davi Nunes'), quadro);
+  await pc.click('#btn-imprimir');
+  const impresso = await pc.locator('#impressao').innerText();
+  assert.ok(/Promoções[\s\S]*Dc\. Davi Nunes[\s\S]*Diácono → Presbítero/.test(impresso), 'seção Promoções no documento');
+  await pc.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+});
+
+await teste('modo púlpito: um item por vez, letra grande, avança e volta, Esc fecha', async () => {
+  await pc.click('[data-aba=dirigentes]');
+  await pc.click('#conteudo [data-acao=pulpito]');
+  await pc.waitForSelector('#pulpito:not([hidden]) .pulpito-titulo');
+  await pc.click('[data-pulpito="1"]');
+  const tamanho = await pc.locator('.pulpito-nome').first().evaluate(e => parseFloat(getComputedStyle(e).fontSize));
+  if (tamanho < 30) await pc.keyboard.press('Escape');
+  assert.ok(tamanho >= 30, `letra ${tamanho}px`);
+  const t1 = await pc.locator('.pulpito-titulo').innerText();
+  await pc.keyboard.press('ArrowRight');
+  assert.notEqual(await pc.locator('.pulpito-titulo').innerText(), t1);
+  await pc.keyboard.press('ArrowLeft');
+  assert.equal(await pc.locator('.pulpito-titulo').innerText(), t1);
+  await pc.keyboard.press('End').catch(() => {});
+  for (let i = 0; i < 80; i++) await pc.keyboard.press('ArrowRight');
+  assert.equal(await pc.locator('.pulpito-topo span').first().innerText(), 'Promoções', 'termina nas promoções');
+  await pc.keyboard.press('Escape');
+  assert.ok(await pc.locator('#pulpito').isHidden());
+});
+
+await teste('anotação na congregação: só o editor vê', async () => {
+  await pc.click('[data-aba=congregacoes]');
+  await verArea(pc, 'Área 01');
+  const c = pc.locator('.cong:visible').first();
+  await c.locator('[data-acao=anotar]').click();
+  await pc.fill('#dialogo textarea[name=texto]', 'Conversar com o pastor da área antes.');
+  await pc.click('#dialogo button[value=ok]');
+  await pc.waitForSelector('.cong-anotacao');
+  assert.ok((await pc.locator('.cong:visible').first().innerText()).includes('Conversar com o pastor'));
+});
+
 await teste('áreas em abas: só uma área por vez, arrastar para o lado troca', async () => {
   await pc.click('[data-aba=congregacoes]');
   await verArea(pc, 'Área 01');

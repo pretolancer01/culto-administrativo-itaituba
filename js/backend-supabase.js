@@ -4,7 +4,7 @@
 // Dois jeitos de entrar:
 //  * editor: e-mail e senha (Supabase Auth) — pode alterar
 //  * leitura: código de acesso do pastor — só vê, ao vivo (consulta a cada poucos segundos)
-const TABELAS = ['anos', 'congregacoes', 'pessoas', 'alocacoes', 'departamentos', 'lideres'];
+const TABELAS = ['anos', 'congregacoes', 'pessoas', 'alocacoes', 'departamentos', 'lideres', 'promocoes'];
 const CHAVE_CODIGO = 'culto-adm-codigo';
 const INTERVALO_LEITURA = 4000;
 

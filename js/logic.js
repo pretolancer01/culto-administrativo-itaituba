@@ -21,6 +21,7 @@ export const CARGOS = [
 ];
 export const sigla = cargo => CARGOS.find(c => normalizar(c.nome) === normalizar(cargo))?.sigla || '';
 export const nomeComCargo = p => p ? [sigla(p.cargo), p.nome].filter(Boolean).join(' ') : '';
+const ordemPromocao = x => { const i = CARGOS.findIndex(c => normalizar(c.nome) === normalizar(x.cargo_novo)); return i < 0 ? 99 : i; };
 const ordemCargo = cargo => { const i = CARGOS.findIndex(c => normalizar(c.nome) === normalizar(cargo)); return i < 0 ? 99 : i; };
 
 export function normalizar(t) {
@@ -38,7 +39,7 @@ export function uuid() {
 
 export function vazio() {
   return { configuracoes: {}, anos: [], congregacoes: [], pessoas: [], alocacoes: [],
-           departamentos: [], lideres: [] };
+           departamentos: [], lideres: [], promocoes: [] };
 }
 
 // ---------------------------------------------------------------- consultas
@@ -68,6 +69,26 @@ export function nomeLider(db, l) {
   const p = l.pessoa_id ? porId(db.pessoas, l.pessoa_id) : null;
   return p ? nomeComCargo(p) : l.nome;
 }
+
+// ---------------------------------------------------------------- promoções
+// Próximo cargo sugerido ao promover (Auxiliar → Diácono → Presbítero → Evangelista → Pastor)
+export function proximoCargo(cargo) {
+  const i = CARGOS.findIndex(c => normalizar(c.nome) === normalizar(cargo));
+  if (i < 0) return 'Auxiliar';
+  return i > 0 ? CARGOS[i - 1].nome : null;
+}
+export const promocoesDoAno = (db, anoId) => (db.promocoes || []).filter(x => x.ano_id === anoId);
+export const promocaoDe = (db, anoId, pessoaId) => (db.promocoes || []).find(x => x.ano_id === anoId && x.pessoa_id === pessoaId);
+// Cargo que a pessoa tinha num ano (antes das promoções dos anos seguintes)
+export function cargoNoAno(db, p, anoId) {
+  if (!p) return null;
+  const a = porId(db.anos, anoId); if (!a) return p.cargo;
+  const depois = (db.promocoes || []).filter(x => x.pessoa_id === p.id)
+    .map(x => ({ x, ano: porId(db.anos, x.ano_id)?.ano })).filter(o => o.ano > a.ano).sort((m, n) => m.ano - n.ano);
+  return depois.length ? depois[0].x.cargo_anterior : p.cargo;
+}
+export const nomeNoAno = (db, p, anoId) => p ? [sigla(cargoNoAno(db, p, anoId)), p.nome].filter(Boolean).join(' ') : '';
+export const descreverCargo = c => c || 'Irmão (sem cargo)';
 
 // Dirigente da congregação no ano anterior (o "atual", na reunião)
 export function dirigenteAnterior(db, anoId, congId) {
@@ -120,13 +141,14 @@ export function obreiros(db, anoId, { busca = '', cargo = '', situacao = '' } = 
   const partes = normalizar(busca).split(' ').filter(Boolean);
   return db.pessoas
     .filter(p => p.ativo !== false && (!partes.length || casa(p, partes)) && (!cargo || normalizar(p.cargo) === normalizar(cargo)))
-    .map(p => ({ pessoa: p, ...situacaoObreiro(db, anoId, p) }))
+    .map(p => ({ pessoa: p, ...situacaoObreiro(db, anoId, p), promocao: promocaoDe(db, anoId, p.id) || null }))
     .filter(o => {
       switch (situacao) {
         case 'disponivel': return !o.dirigente && !o.aguardaEm;
         case 'dirigente': return !!o.dirigente;
         case 'aguardando': return !!o.aguardaEm;
         case 'lider': return o.lider.length > 0;
+        case 'promovido': return !!o.promocao;
         default: return true;
       }
     })
@@ -281,6 +303,8 @@ export const rpc = {
   // com p_lideres, os líderes dos departamentos voltam a ser os do ano anterior
   recomecar_ano(db, { p_ano_id, p_lideres = true }) {
     exigirAberto(db, p_ano_id);
+    for (const pr of promocoesDoAno(db, p_ano_id)) { const p = porId(db.pessoas, pr.pessoa_id); if (p) p.cargo = pr.cargo_anterior; }
+    db.promocoes = (db.promocoes || []).filter(x => x.ano_id !== p_ano_id);
     for (const a of db.alocacoes) if (a.ano_id === p_ano_id) { a.pessoa_id = null; a.situacao = 'aguardando'; }
     if (p_lideres) {
       const base = anoAnterior(db, p_ano_id);
@@ -290,6 +314,32 @@ export const rpc = {
         db.lideres.push({ ...l, id: uuid(), ano_id: p_ano_id });
     }
   },
+  promover_obreiro(db, { p_ano_id, p_pessoa_id, p_cargo_novo }) {
+    exigirAberto(db, p_ano_id);
+    const novo = limparNome(p_cargo_novo);
+    if (!novo) throw new Error('Escolha o novo cargo.');
+    const p = porId(db.pessoas, p_pessoa_id);
+    if (!p) throw new Error('Obreiro não encontrado.');
+    db.promocoes = db.promocoes || [];
+    const pr = promocaoDe(db, p_ano_id, p.id);
+    const anterior = pr ? pr.cargo_anterior : p.cargo;
+    if (pr) {
+      if (normalizar(novo) === normalizar(pr.cargo_anterior || '')) db.promocoes.splice(db.promocoes.indexOf(pr), 1);
+      else pr.cargo_novo = novo;
+    } else {
+      if (normalizar(novo) === normalizar(p.cargo || '')) throw new Error(`${p.nome} já é ${novo}.`);
+      db.promocoes.push({ id: uuid(), ano_id: p_ano_id, pessoa_id: p.id, cargo_anterior: p.cargo || null, cargo_novo: novo, criado_em: new Date().toISOString() });
+    }
+    p.cargo = novo;
+    return { nome: p.nome, cargo_anterior: anterior, cargo_novo: novo };
+  },
+  desfazer_promocao(db, { p_ano_id, p_pessoa_id }) {
+    exigirAberto(db, p_ano_id);
+    const pr = promocaoDe(db, p_ano_id, p_pessoa_id); if (!pr) return;
+    const p = porId(db.pessoas, p_pessoa_id); if (p) p.cargo = pr.cargo_anterior;
+    db.promocoes.splice(db.promocoes.indexOf(pr), 1);
+  },
+
   reabrir_ano(db, { p_ano_id }) { porId(db.anos, p_ano_id).status = 'aberto'; },
 
   configuracao_inicial(db, { p_ano_base, p_linhas, p_ano_novo, p_data }) {
@@ -395,6 +445,11 @@ export function listaFinal(db, anoId) {
       nome: d.nome, tipo: d.tipo, ordem: d.ordem, pendente: !!d.pendente,
       lideres: lideresDe(db, anoId, d.id).map(l => nomeLider(db, l)),
     })),
+    promocoes: promocoesDoAno(db, anoId).map(pr => {
+      const p = porId(db.pessoas, pr.pessoa_id);
+      return { nome: p?.nome || '', cargo_anterior: pr.cargo_anterior, cargo_novo: pr.cargo_novo,
+               congregacao: p?.congregacao_id ? porId(db.congregacoes, p.congregacao_id)?.nome || null : null };
+    }).sort((a, b) => ordemPromocao(a) - ordemPromocao(b) || a.nome.localeCompare(b.nome, 'pt-BR')),
   };
 }
 

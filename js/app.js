@@ -7,6 +7,7 @@ import {
   SITUACOES, CARGOS, sigla, nomeComCargo, nomeLider, normalizar, limparNome, uuid, porId, congregacoesAtivas,
   departamentosAtivos, anosOrdenados, anoAnterior, alocacao, alocacaoDaPessoa, lideresDe, sugestoes, resumo,
   lerListaTexto, obreiros, situacaoObreiro, dirigenteAnterior, pessoaPorNome,
+  proximoCargo, promocoesDoAno, promocaoDe, nomeNoAno, descreverCargo, listaFinal,
 } from './logic.js';
 
 // ======================================================== utilidades
@@ -60,6 +61,12 @@ const opcoesCargo = (atual = '') => `<option value="">— sem cargo —</option>
 const opcoesCongregacao = (atual = '') => `<option value="">— não informada —</option>${congregacoesAtivas(store.db).map(c =>
   `<option value="${c.id}" ${c.id === atual ? 'selected' : ''}>${h(c.nome)}</option>`).join('')}`;
 const tagCargo = p => p?.cargo ? `<span class="cargo">${h(p.cargo)}</span>` : '';
+// selo "promovido" (no ano escolhido), com o cargo de antes e o novo
+const seloPromocao = (p, anoId = store?.anoId) => {
+  const pr = p && promocaoDe(store.db, anoId, p.id);
+  return pr ? `<span class="selo-promo" title="Promovido de ${h(descreverCargo(pr.cargo_anterior))} para ${h(pr.cargo_novo)}">⬆ promovido</span>` : '';
+};
+const textoPromocao = pr => `${descreverCargo(pr.cargo_anterior)} → ${pr.cargo_novo}`;
 
 // ======================================================== instalar no celular e atualizar o app
 async function copiarLink() {
@@ -273,10 +280,11 @@ function telaResumo() {
   const prev = anoAnterior(db, ano.id);
   const decididas = r.total - r.aguardando.length;
   const pct = r.total ? Math.round(decididas / r.total * 100) : 0;
-  const item = l => `<li><span><b>${h(l.congregacao.nome)}</b></span><span class="dica">${l.anterior ? h(nomeComCargo(l.anterior)) : ''}</span></li>`;
+  const item = l => `<li><span><b>${h(l.congregacao.nome)}</b></span><span class="dica">${l.anterior ? h(prev ? nomeNoAno(db, l.anterior, prev.id) : nomeComCargo(l.anterior)) : ''}</span></li>`;
   const pessoaCong = l => `<li><span>${h(nomeComCargo(l.pessoa))}</span><small class="dica">${h(l.congregacao.nome)}</small></li>`;
   return `
   <h2 class="titulo">Culto Administrativo ${ano.ano}${ano.data_culto ? ` · ${h(dataPorExtenso(ano.data_culto))}` : ''}</h2>
+  ${lembreteBackup()}
   ${r.duplicados.length ? `<div class="alerta-caixa">⚠ Atenção: o mesmo nome aparece em mais de um lugar:
      ${r.duplicados.map(d => `<br>• <b>${h(d.nome)}</b> em ${h(d.congregacoes.join(' e '))}`).join('')}</div>` : ''}
   <div class="numeros">
@@ -299,6 +307,7 @@ function telaResumo() {
     <div class="cartao"><h3 class="subtitulo" style="margin-top:0">Remanejados · ${r.remanejados.length}</h3>
       ${r.remanejados.length ? `<ul class="lista-nomes">${r.remanejados.map(pessoaCong).join('')}</ul>` : '<p class="vazio">Nenhum ainda.</p>'}
     </div>
+    ${cartaoPromocoes(ano)}
     <div class="cartao"><h3 class="subtitulo" style="margin-top:0">Saíram ${prev ? `(eram dirigentes em ${prev.ano})` : ''} · ${r.sairam.length}</h3>
       ${r.sairam.length ? `<ul class="lista-nomes">${r.sairam.map(s => `<li><span>${h(nomeComCargo(s.pessoa))}</span><small class="dica">estava em ${h(s.congregacao.nome)}</small></li>`).join('')}</ul>` : '<p class="vazio">Ninguém.</p>'}
     </div>
@@ -326,7 +335,7 @@ function telaDirigentes() {
   };
   const linha = l => `<li class="dir-linha ${l.pessoa ? '' : 'sem'}"><span class="dir-num">${numero.get(l.congregacao.id)}.</span>
     <span class="dir-cong">${h(l.congregacao.nome)}</span>
-    <span class="dir-nome">${l.pessoa ? h(nomeComCargo(l.pessoa)) : '—'}</span>${rotulo(l)}</li>`;
+    <span class="dir-nome">${l.pessoa ? h(nomeComCargo(l.pessoa)) + ' ' + seloPromocao(l.pessoa, ano.id) : '—'}</span>${rotulo(l)}</li>`;
   const areas = areasDe(linhas);
   const corpo = areas.map(a => {
     const da = linhas.filter(l => (l.congregacao.area || 'Sem área') === a);
@@ -337,8 +346,34 @@ function telaDirigentes() {
   return `
   <h2 class="titulo">Dirigentes de ${ano.ano} <small class="dica">${r.comDirigente.length} de ${r.total} definidos</small></h2>
   <p class="dica" style="margin-top:0">Só consulta: mostra quem ficou à frente de cada congregação em ${ano.ano}. Para alterar, use a aba Congregações.</p>
+  <button class="btn btn-primario btn-sequencia" data-acao="pulpito">📖 Modo púlpito: ler em letra grande, um por vez</button>
   <div class="chips" style="margin-bottom:.6rem">${filtros.map(([k, v]) => `<button class="chip ${so === k ? 'ativo' : ''}" data-dir-filtro="${k}">${v}</button>`).join('')}</div>
   ${linhas.length ? `<div class="colunas">${corpo}</div>` : '<p class="vazio">Nenhuma congregação neste filtro.</p>'}`;
+}
+
+// Lembrete: guardar uma cópia do backup fora do sistema (Drive, pendrive) pelo menos 1 vez por semana
+const CHAVE_ARQUIVO = 'culto-adm-ultimo-arquivo';
+function lembreteBackup() {
+  if (leitura() || anoFechado()) return '';
+  const ultimo = localStorage.getItem(CHAVE_ARQUIVO);
+  const dias = ultimo ? Math.floor((Date.now() - new Date(ultimo)) / 864e5) : null;
+  if (dias != null && dias < 7) return '';
+  return `<div class="alerta-caixa lembrete-backup">💾 ${dias == null ? 'Você ainda não baixou um arquivo de backup neste aparelho.' : `Faz ${dias} dias que você não baixa o arquivo de backup.`}
+    Guarde uma cópia no Google Drive ou num pendrive.
+    <button class="btn btn-peq" data-acao="exportar-backup">Baixar agora</button></div>`;
+}
+
+// Quadro "Promoções do ano": quem foi promovido, o que era e o novo cargo
+function cartaoPromocoes(ano) {
+  const db = store.db;
+  const lista = promocoesDoAno(db, ano.id).map(pr => ({ pr, p: porId(db.pessoas, pr.pessoa_id) })).filter(x => x.p)
+    .sort((a, b) => CARGOS.findIndex(c => c.nome === a.pr.cargo_novo) - CARGOS.findIndex(c => c.nome === b.pr.cargo_novo) || a.p.nome.localeCompare(b.p.nome, 'pt-BR'));
+  return `<div class="cartao cartao-promocoes"><h3 class="subtitulo" style="margin-top:0">⬆ Promoções de ${ano.ano} · ${lista.length}</h3>
+    ${lista.length ? `<ul class="lista-nomes">${lista.map(({ pr, p }) => `<li><span><b>${h(nomeNoAno(db, p, anoAnterior(db, ano.id)?.id ?? -1) || p.nome)}</b> → <b>${h(nomeComCargo(p))}</b><br>
+      <small class="dica">${h(textoPromocao(pr))}${p.congregacao_id ? ' · congrega em ' + h(porId(db.congregacoes, p.congregacao_id)?.nome || '') : ''}</small></span>
+      ${bloqueado() ? '' : `<button class="btn btn-peq" data-acao="desfazer-promocao" data-pessoa="${p.id}">Desfazer</button>`}</li>`).join('')}</ul>`
+      : `<p class="vazio">Nenhuma ainda.${bloqueado() ? '' : ' Use “⬆ Promover” na aba Obreiros.'}</p>`}
+  </div>`;
 }
 
 // ======================================================== CONGREGAÇÕES (Fica / Vaga)
@@ -430,7 +465,7 @@ function telaSequencia() {
     <div class="seq-onde">${num}. ${c.area ? h(c.area) : ''}</div>
     <div class="seq-cong">${h(c.nome)}</div>
     <div class="cong-ano">Dirigente em ${prev ? prev.ano : 'antes'}</div>
-    <div class="seq-pessoa">${ant ? h(nomeComCargo(ant)) : '<i class="dica">sem dirigente</i>'}</div>
+    <div class="seq-pessoa">${ant ? h(prev ? nomeNoAno(db, ant, prev.id) : nomeComCargo(ant)) + ' ' + seloPromocao(ant) : '<i class="dica">sem dirigente</i>'}</div>
     <div class="decisao seq-decisao">
       ${ant ? `<button class="btn-decisao fica" data-acao="seq-fica" data-cong="${c.id}">✓ Fica</button>` : ''}
       <button class="btn-decisao vaga" data-acao="seq-vaga" data-cong="${c.id}">${ant ? '✕ Sai' : 'Fica vaga'}</button>
@@ -448,20 +483,22 @@ function cartaoCongregacao(l, num, prev, ano) {
   const vagaAtiva = sit === 'vago' || ((sit === 'novo' || sit === 'remanejado') && ant && (!p || p.id !== ant.id));
   const origemPrev = sit === 'remanejado' && prev && p ? porId(store.db.congregacoes, alocacaoDaPessoa(store.db, prev.id, p.id)?.congregacao_id)?.nome : null;
   let depois;
-  if (p && sit === 'permanece') depois = `<div class="dest dest-fica"><span class="dest-rot">✓ Fica</span><b>${h(nomeComCargo(p))}</b></div>`;
+  if (p && sit === 'permanece') depois = `<div class="dest dest-fica"><span class="dest-rot">✓ Fica</span><b>${h(nomeComCargo(p))}</b> ${seloPromocao(p)}</div>`;
   else if (p) depois = `<div class="dest dest-novo"><span class="dest-rot">${sit === 'novo' ? '★ Novo dirigente' : '↔ Remanejado' + (origemPrev ? ' de ' + h(origemPrev) : '')}</span>
-      <div class="dest-linha"><b>${h(nomeComCargo(p))}</b>${trava ? '' : `<button class="btn btn-icone btn-peq" data-acao="limpar" data-cong="${c.id}" title="Tirar este nome: a congregação volta a ficar vaga">✕</button>`}</div></div>`;
+      <div class="dest-linha"><b>${h(nomeComCargo(p))} ${seloPromocao(p)}</b>${trava ? '' : `<button class="btn btn-icone btn-peq" data-acao="limpar" data-cong="${c.id}" title="Tirar este nome: a congregação volta a ficar vaga">✕</button>`}</div></div>`;
   else if (sit === 'vago' || !ant) depois = `<div class="dest dest-vago"><span class="dest-rot">${sit === 'vago' ? '● Vago — aguardando dirigente' : '● Sem dirigente'}</span>
       ${trava ? '' : `<div class="ac"><input class="in-dirigente" data-foco="cong-${c.id}" data-cong="${c.id}" value=""
         placeholder="Escolher dirigente…" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next"
         aria-label="Dirigente de ${h(c.nome)}"></div>`}</div>`;
   else depois = `<div class="dest dest-aguardando"><span class="dest-rot">Aguardando decisão</span></div>`;
   return `<div class="cong s-${sit} ${ui.destaque === c.id ? 'destaque' : ''}" data-cong="${c.id}" id="cong-${c.id}">
-    <div class="cong-cab"><span class="cong-num">${num}.</span><span class="cong-nome">${h(c.nome)}</span></div>
+    <div class="cong-cab"><span class="cong-num">${num}.</span><span class="cong-nome">${h(c.nome)}</span>
+      ${leitura() || anoFechado() ? '' : `<button class="btn btn-icone btn-peq btn-anotar ${l.alocacao?.observacao ? 'tem' : ''}" data-acao="anotar" data-cong="${c.id}" title="Anotação (só você vê)" aria-label="Anotação de ${h(c.nome)}">📝</button>`}</div>
+    ${l.alocacao?.observacao && !leitura() ? `<div class="cong-anotacao">📝 ${h(l.alocacao.observacao)}</div>` : ''}
     <div class="cong-grade">
       <div class="cong-col">
         <div class="cong-ano">${prev ? prev.ano : 'Antes'}</div>
-        <div class="cong-pessoa">${ant ? `${h(nomeComCargo(ant))}` : '<i class="dica">sem dirigente</i>'}</div>
+        <div class="cong-pessoa">${ant ? `${h(prev ? nomeNoAno(store.db, ant, prev.id) : nomeComCargo(ant))}` : '<i class="dica">sem dirigente</i>'}</div>
         ${ant && !trava ? `<div class="decisao">
           <button class="btn-decisao fica ${sit === 'permanece' ? 'ativo' : ''}" data-acao="fica" data-cong="${c.id}" ${sit === 'permanece' ? 'aria-pressed="true"' : ''}>Fica</button>
           <button class="btn-decisao vaga ${vagaAtiva ? 'ativo' : ''}" data-acao="vaga" data-cong="${c.id}" ${vagaAtiva ? 'aria-pressed="true"' : ''}>Vaga</button>
@@ -668,11 +705,12 @@ function telaObreiros() {
     if (o.lider.length) sits.push(`<span class="sit sit-lider">Líder: ${h(o.lider.map(d => d.nome).join(', '))}</span>`);
     if (!sits.length) sits.push('<span class="sit sit-livre">Disponível</span>');
     return `<li class="obreiro"><div class="obreiro-info">
-        <div><b>${h(p.nome)}</b> ${tagCargo(p)}</div>
+        <div><b>${h(p.nome)}</b> ${tagCargo(p)} ${o.promocao ? `<span class="selo-promo">⬆ ${h(textoPromocao(o.promocao))}</span>` : ''}</div>
         <small class="dica">${[p.nome_completo && normalizar(p.nome_completo) !== normalizar(p.nome) ? h(p.nome_completo) : '', onde ? 'congrega em ' + h(onde) : ''].filter(Boolean).join(' · ')}</small>
         <div class="obreiro-sits">${sits.join(' ')}</div>
       </div>
       ${leitura() ? '' : `<span class="grupo-btn" style="margin:0;flex-wrap:nowrap">
+        ${!trava ? `<button class="btn btn-peq" data-acao="promover" data-pessoa="${p.id}" title="Promover no culto de ${ano.ano}">⬆ Promover</button>` : ''}
         ${!trava && !o.dirigente ? `<button class="btn btn-peq" data-acao="alocar" data-pessoa="${p.id}">Colocar em…</button>` : ''}
         <button class="btn btn-peq btn-icone" data-acao="editar-pessoa" data-pessoa="${p.id}" title="Editar cadastro e cargo">✎</button>
       </span>`}</li>`;
@@ -682,7 +720,7 @@ function telaObreiros() {
   <div class="filtros">
     <input type="search" id="busca-obreiro" data-foco="busca-obreiro" placeholder="Buscar pelo nome…" value="${h(ui.obBusca)}">
     <select id="filtro-situacao" aria-label="Situação no ano" style="flex:0 1 230px">
-      ${[['', 'Todas as situações'], ['disponivel', 'Disponíveis'], ['aguardando', 'Aguardando decisão'], ['dirigente', `Dirigentes em ${ano.ano}`], ['lider', 'Líderes de departamento']]
+      ${[['', 'Todas as situações'], ['disponivel', 'Disponíveis'], ['aguardando', 'Aguardando decisão'], ['dirigente', `Dirigentes em ${ano.ano}`], ['lider', 'Líderes de departamento'], ['promovido', `Promovidos em ${ano.ano} (${promocoesDoAno(db, ano.id).length})`]]
         .map(([k, v]) => `<option value="${k}" ${ui.obSituacao === k ? 'selected' : ''}>${v}</option>`).join('')}
     </select>
   </div>
@@ -859,6 +897,33 @@ const ACOES = {
       } });
     if (r?.cong) definirDirigente(r.cong, p.nome, p.id);
   },
+  promover: async t => {
+    const p = porId(store.db.pessoas, t.dataset.pessoa);
+    const pr = promocaoDe(store.db, store.anoId, p.id);
+    const original = pr ? pr.cargo_anterior : p.cargo;
+    const sugerido = pr ? pr.cargo_novo : proximoCargo(p.cargo);
+    const r = await dialogo({ titulo: `Promover ${p.nome}`, ok: 'Promover',
+      corpo: `<p>Cargo atual${pr ? ' (antes da promoção)' : ''}: <b>${h(descreverCargo(original))}</b></p>
+        <label>Novo cargo no culto de ${store.ano.ano}
+          <select name="cargo">${CARGOS.slice().reverse().map(c => `<option ${c.nome === sugerido ? 'selected' : ''} ${normalizar(c.nome) === normalizar(original || '') ? 'disabled' : ''}>${h(c.nome)}</option>`).join('')}</select></label>
+        <p class="dica">Fica registrado como promoção de ${store.ano.ano}: a lista de ${anoAnterior(store.db, store.anoId)?.ano ?? 'antes'} continua com o cargo antigo, e o documento traz a seção “Promoções”.</p>` });
+    if (!r) return;
+    const antes = p.cargo;
+    try {
+      const x = store.acao({ tipo: 'rpc', fn: 'promover_obreiro', args: { p_ano_id: store.anoId, p_pessoa_id: p.id, p_cargo_novo: r.cargo } });
+      toast(`${p.nome}: ${descreverCargo(x.cargo_anterior)} → ${x.cargo_novo}.`, { tempo: 9000, acao: { rotulo: 'Desfazer', fn: () => {
+        try { store.acao({ tipo: 'rpc', fn: 'promover_obreiro', args: { p_ano_id: store.anoId, p_pessoa_id: p.id, p_cargo_novo: antes || original } }); toast('Promoção desfeita.'); }
+        catch { try { store.acao({ tipo: 'rpc', fn: 'desfazer_promocao', args: { p_ano_id: store.anoId, p_pessoa_id: p.id } }); toast('Promoção desfeita.'); } catch (e) { toast(e.message, { erro: true }); } }
+      } } });
+    } catch (e) { toast(e.message, { erro: true }); }
+  },
+  'desfazer-promocao': async t => {
+    const p = porId(store.db.pessoas, t.dataset.pessoa);
+    const pr = promocaoDe(store.db, store.anoId, p.id);
+    if (!pr || !await confirmar('Desfazer promoção', `${p.nome} volta a ser ${descreverCargo(pr.cargo_anterior)}.`, 'Desfazer')) return;
+    store.acao({ tipo: 'rpc', fn: 'desfazer_promocao', args: { p_ano_id: store.anoId, p_pessoa_id: p.id } });
+    toast(`Promoção de ${p.nome} desfeita.`);
+  },
   'editar-pessoa': async t => {
     const p = porId(store.db.pessoas, t.dataset.pessoa);
     const alocado = alocacaoDaPessoa(store.db, store.anoId, p.id);
@@ -866,6 +931,7 @@ const ACOES = {
       <label>Nome (como aparece na lista e no documento) <input name="nome" value="${h(p.nome)}" required></label>
       <label>Nome completo <input name="nome_completo" value="${h(p.nome_completo || '')}"></label>
       <label>Cargo <select name="cargo">${opcoesCargo(p.cargo)}</select></label>
+      <p class="dica" style="margin:.1rem 0 .4rem">Aqui é só para corrigir o cadastro. Promoção no culto: use <b>⬆ Promover</b> (fica registrada).</p>
       <label>Congrega em <select name="congregacao_id">${opcoesCongregacao(p.congregacao_id)}</select></label>
       <label>Observação <input name="obs" value="${h(p.observacao || '')}"></label>
       ${alocado ? '' : '<label style="display:flex;gap:.4rem;align-items:center;color:var(--tinta)"><input type="checkbox" name="retirar" style="width:auto;min-height:0"> Retirar da lista (não aparece mais nas sugestões)</label>'}` });
@@ -923,6 +989,18 @@ const ACOES = {
   'cong-reativar': t => store.acao({ tipo: 'update', tabela: 'congregacoes', id: t.dataset.id, patch: { ativa: true } }),
   'imprimir-final': () => imprimirFinal(),
   'imprimir-branco': () => imprimirBranco($('#mostrar-atual')?.checked),
+  pulpito: () => abrirPulpito(),
+  'anotar': async t => {
+    const al = alocacao(store.db, store.anoId, t.dataset.cong);
+    const c = porId(store.db.congregacoes, t.dataset.cong);
+    if (!al) return;
+    const r = await dialogo({ titulo: `Anotação · ${c.nome}`, ok: 'Salvar',
+      corpo: `<p class="dica">Só você vê esta anotação (não aparece para os pastores nem no documento).</p>
+        <label>Anotação de ${store.ano.ano}<textarea name="texto" rows="4" maxlength="500">${h(al.observacao || '')}</textarea></label>` });
+    if (!r) return;
+    try { store.acao({ tipo: 'update', tabela: 'alocacoes', id: al.id, patch: { observacao: limparNome(r.texto) || null } }); toast(limparNome(r.texto) ? 'Anotação salva.' : 'Anotação apagada.'); }
+    catch (e) { toast(e.message, { erro: true }); }
+  },
   'imprimir-historico': t => {
     const a = porId(store.db.anos, Number(t.dataset.id));
     imprimir(montarDocumento(store.db, a.id, { lista: a.snapshot }));
@@ -932,7 +1010,7 @@ const ACOES = {
     const r = resumo(store.db, ano.id);
     const decididas = r.total - r.aguardando.length;
     const res = await dialogo({ titulo: `Recomeçar ${ano.ano} do zero?`, ok: 'Sim, recomeçar', perigo: true,
-      corpo: `<p>Isto desfaz <b>todas</b> as decisões de ${ano.ano}: as <b>${decididas}</b> congregação(ões) já decididas voltam a “aguardando decisão”.</p>
+      corpo: `<p>Isto desfaz <b>todas</b> as decisões de ${ano.ano}: as <b>${decididas}</b> congregação(ões) já decididas voltam a “aguardando decisão”${promocoesDoAno(store.db, ano.id).length ? ` e as <b>${promocoesDoAno(store.db, ano.id).length}</b> promoção(ões) são desfeitas` : ''}.</p>
         <label class="check"><input type="checkbox" name="lideres" checked><span>Também voltar os <b>líderes dos departamentos</b> para os de ${anoAnterior(store.db, ano.id)?.ano ?? 'antes'}</span></label>
         <p class="dica">Os obreiros cadastrados continuam. Um backup é feito antes, em Mais → Backups.</p>
         <label>Para confirmar, digite <b>RECOMEÇAR</b><input name="conf" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>` });
@@ -979,6 +1057,8 @@ const ACOES = {
     const dados = await backend.dadosCompletos();
     const d = new Date(), z = n => String(n).padStart(2, '0');
     baixar(`backup-culto-administrativo-${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}.json`, JSON.stringify(dados, null, 1));
+    localStorage.setItem(CHAVE_ARQUIVO, new Date().toISOString());
+    if (aba === 'resumo') render();
   },
   'importar-backup': () => $('#arquivo-backup').click(),
   'remover-logo': () => store.acao({ tipo: 'update', tabela: 'configuracoes', patch: { logo: null } }),
@@ -1133,6 +1213,7 @@ function telaMais() {
 function cartaoImprimir() {
   return `<div class="cartao"><h3 class="subtitulo" style="margin-top:0">🖨️ Imprimir / PDF</h3>
       <div class="grupo-btn">
+        <button class="btn btn-primario" data-acao="pulpito">📖 Modo púlpito (ler no tablet)</button>
         <button class="btn btn-primario" data-acao="imprimir-final">Documento final (púlpito)</button>
         <button class="btn" data-acao="imprimir-branco">Folha em branco (reunião)</button>
       </div>
@@ -1318,7 +1399,72 @@ function descrever(a) {
 }
 
 window.addEventListener('keydown', e => {
+  if (!$('#pulpito').hidden) {
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); moverPulpito(1); }
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); moverPulpito(-1); }
+    else if (e.key === 'Escape') fecharPulpito();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && store?.ano) { e.preventDefault(); imprimirFinal(); }
+});
+
+// ======================================================== MODO PÚLPITO
+// Leitura no tablet em letra bem grande, um item por vez, na mesma ordem do documento.
+const pulpito = { itens: [], i: 0 };
+function itensPulpito() {
+  const ano = store.ano;
+  const lista = ano.status === 'fechado' && ano.snapshot ? ano.snapshot : listaFinal(store.db, ano.id);
+  const itens = [{ secao: '', titulo: store.db.configuracoes?.titulo_documento || 'Culto Administrativo', nomes: [dataPorExtenso(lista.data_culto) || String(ano.ano)], capa: true }];
+  const deps = (tipo, secao) => lista.departamentos.filter(d => d.tipo === tipo)
+    .forEach(d => itens.push({ secao, titulo: d.nome, nomes: d.lideres.length ? d.lideres : [d.pendente ? 'a definir' : '—'] }));
+  deps('diretoria', 'Diretoria Geral');
+  lista.congregacoes.forEach((c, i) => itens.push({ secao: 'Dirigentes das Congregações' + (c.area ? ' · ' + c.area : ''), titulo: `${i + 1}. ${c.nome}`, nomes: [c.dirigente || '—'] }));
+  deps('geral', 'Departamentos Gerais');
+  deps('local', 'Templo Central — Departamentos Locais');
+  (lista.promocoes || []).forEach(x => itens.push({ secao: 'Promoções', titulo: [sigla(x.cargo_anterior), x.nome].filter(Boolean).join(' '), nomes: [`${x.cargo_anterior || 'Irmão'} → ${x.cargo_novo}`] }));
+  return itens;
+}
+function desenharPulpito() {
+  const { itens, i } = pulpito, it = itens[i];
+  $('#pulpito').innerHTML = `
+    <div class="pulpito-topo"><span>${h(it.secao)}</span><span>${i + 1} / ${itens.length}</span>
+      <button class="pulpito-fechar" data-pulpito="fechar" aria-label="Fechar modo púlpito">✕</button></div>
+    <div class="pulpito-corpo ${it.capa ? 'capa' : ''} ${it.nomes.length > 4 ? 'muitos' : it.nomes.length > 2 ? 'varios' : ''}">
+      <div class="pulpito-titulo">${h(it.titulo)}</div>
+      ${it.nomes.map(n => `<div class="pulpito-nome">${h(n)}</div>`).join('')}
+    </div>
+    <div class="pulpito-nav">
+      <button data-pulpito="-1" ${i === 0 ? 'disabled' : ''}>◀ Anterior</button>
+      <button data-pulpito="1" ${i === itens.length - 1 ? 'disabled' : ''}>Próximo ▶</button>
+    </div>`;
+}
+function abrirPulpito() {
+  if (!store?.ano) return;
+  pulpito.itens = itensPulpito(); pulpito.i = 0;
+  const el = $('#pulpito'); el.hidden = false; document.body.classList.add('com-pulpito');
+  desenharPulpito();
+  el.requestFullscreen?.().catch(() => {});
+}
+function fecharPulpito() {
+  $('#pulpito').hidden = true; document.body.classList.remove('com-pulpito');
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+}
+function moverPulpito(d) {
+  const n = Math.min(Math.max(pulpito.i + d, 0), pulpito.itens.length - 1);
+  if (n !== pulpito.i) { pulpito.i = n; desenharPulpito(); }
+}
+$('#pulpito').addEventListener('click', e => {
+  const b = e.target.closest('[data-pulpito]');
+  if (b) { b.dataset.pulpito === 'fechar' ? fecharPulpito() : moverPulpito(Number(b.dataset.pulpito)); return; }
+  // tocar na metade direita avança; na esquerda volta
+  moverPulpito(e.clientX > window.innerWidth / 2 ? 1 : -1);
+});
+let toquePulpito = null;
+$('#pulpito').addEventListener('touchstart', e => { toquePulpito = e.touches[0].clientX; }, { passive: true });
+$('#pulpito').addEventListener('touchend', e => {
+  if (toquePulpito == null) return;
+  const dx = e.changedTouches[0].clientX - toquePulpito; toquePulpito = null;
+  if (Math.abs(dx) > 60) { e.preventDefault(); moverPulpito(dx < 0 ? 1 : -1); }
 });
 
 iniciar();

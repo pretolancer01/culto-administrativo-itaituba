@@ -955,3 +955,251 @@ begin
       ]) with ordinality as x(nome, ordem);
   end if;
 end $$;
+
+-- =====================================================================
+-- PROMOÇÕES (versão 2): obreiro promovido no culto do ano
+--  * guarda o cargo de antes e o novo, por ano
+--  * o cadastro passa a ter o cargo novo; o ano anterior continua mostrando o antigo
+-- =====================================================================
+create table if not exists public.promocoes (
+  id             uuid primary key default gen_random_uuid(),
+  ano_id         int  not null references public.anos(id) on delete cascade,
+  pessoa_id      uuid not null references public.pessoas(id) on delete cascade,
+  cargo_anterior text,
+  cargo_novo     text not null,
+  criado_em      timestamptz not null default now(),
+  constraint promocao_unica unique (ano_id, pessoa_id)
+);
+alter table public.promocoes enable row level security;
+drop policy if exists somente_autorizados on public.promocoes;
+create policy somente_autorizados on public.promocoes for all to authenticated
+  using (public.autorizado()) with check (public.autorizado());
+revoke all on public.promocoes from anon;
+grant select, insert, update, delete on public.promocoes to authenticated;
+drop trigger if exists auditoria_promocoes on public.promocoes;
+create trigger auditoria_promocoes after insert or update or delete on public.promocoes
+  for each row execute function public.registrar_auditoria();
+do $$ begin
+  execute 'alter publication supabase_realtime add table public.promocoes';
+exception when others then null; end $$;
+
+-- sigla do cargo, igual à do aplicativo
+create or replace function public.sigla_cargo(p_cargo text) returns text
+language sql immutable set search_path = public as $$
+  select case normalizar(p_cargo)
+    when 'pastor' then 'Pr.' when 'evangelista' then 'Ev.' when 'presbitero' then 'Pb.'
+    when 'diacono' then 'Dc.' when 'auxiliar' then 'Aux.' else null end
+$$;
+create or replace function public.nome_com_cargo(p_cargo text, p_nome text) returns text
+language sql immutable set search_path = public as $$
+  select concat_ws(' ', sigla_cargo(p_cargo), p_nome)
+$$;
+
+create or replace function public.promover_obreiro(p_ano_id int, p_pessoa_id uuid, p_cargo_novo text)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare v_p pessoas%rowtype; v_pr promocoes%rowtype; v_novo text := nullif(limpar_nome(p_cargo_novo), '');
+begin
+  perform exigir_autorizacao();
+  perform exigir_ano_aberto(p_ano_id);
+  if v_novo is null then raise exception 'Escolha o novo cargo.'; end if;
+  select * into v_p from pessoas where id = p_pessoa_id;
+  if v_p.id is null then raise exception 'Obreiro não encontrado.'; end if;
+  select * into v_pr from promocoes where ano_id = p_ano_id and pessoa_id = p_pessoa_id;
+  if v_pr.id is not null then
+    if normalizar(v_novo) = normalizar(coalesce(v_pr.cargo_anterior, '')) then
+      delete from promocoes where id = v_pr.id;
+    else
+      update promocoes set cargo_novo = v_novo where id = v_pr.id;
+    end if;
+  else
+    if normalizar(v_novo) = normalizar(coalesce(v_p.cargo, '')) then
+      raise exception '% já é %.', v_p.nome, v_novo;
+    end if;
+    insert into promocoes (ano_id, pessoa_id, cargo_anterior, cargo_novo)
+    values (p_ano_id, p_pessoa_id, v_p.cargo, v_novo);
+  end if;
+  update pessoas set cargo = v_novo where id = p_pessoa_id;
+  return jsonb_build_object('nome', v_p.nome, 'cargo_anterior', coalesce(v_pr.cargo_anterior, v_p.cargo), 'cargo_novo', v_novo);
+end $$;
+
+create or replace function public.desfazer_promocao(p_ano_id int, p_pessoa_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_pr promocoes%rowtype;
+begin
+  perform exigir_autorizacao();
+  perform exigir_ano_aberto(p_ano_id);
+  select * into v_pr from promocoes where ano_id = p_ano_id and pessoa_id = p_pessoa_id;
+  if v_pr.id is null then return; end if;
+  update pessoas set cargo = v_pr.cargo_anterior where id = p_pessoa_id;
+  delete from promocoes where id = v_pr.id;
+end $$;
+
+-- Recomeçar também desfaz as promoções do ano
+create or replace function public.recomecar_ano(p_ano_id int, p_lideres boolean default true)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare v_base int; v_ano int;
+begin
+  perform exigir_autorizacao();
+  perform exigir_ano_aberto(p_ano_id);
+  select ano into v_ano from anos where id = p_ano_id;
+  perform fazer_backup('antes de recomeçar ' || v_ano);
+  update alocacoes set pessoa_id = null, situacao = 'aguardando' where ano_id = p_ano_id;
+  update pessoas p set cargo = pr.cargo_anterior from promocoes pr where pr.ano_id = p_ano_id and pr.pessoa_id = p.id;
+  delete from promocoes where ano_id = p_ano_id;
+  if p_lideres then
+    v_base := ano_anterior_id(p_ano_id);
+    delete from lideres where ano_id = p_ano_id;
+    if v_base is not null then
+      insert into lideres (ano_id, departamento_id, nome, pessoa_id, ordem)
+      select p_ano_id, l.departamento_id, l.nome, l.pessoa_id, l.ordem
+        from lideres l join departamentos d on d.id = l.departamento_id and d.ativo
+       where l.ano_id = v_base;
+    end if;
+  end if;
+end $$;
+
+-- Lista final guardada ao fechar o ano: agora com a sigla do cargo e as promoções
+create or replace function public.montar_lista_final(p_ano_id int) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'ano', a.ano,
+    'data_culto', a.data_culto,
+    'gerado_em', now(),
+    'congregacoes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'nome', c.nome, 'area', c.area, 'ordem', c.ordem,
+               'dirigente', case when p.id is null then null else nome_com_cargo(p.cargo, p.nome) end,
+               'situacao', coalesce(al.situacao, 'aguardando'))
+             order by c.ordem, c.nome)
+        from congregacoes c
+        left join alocacoes al on al.congregacao_id = c.id and al.ano_id = a.id
+        left join pessoas p on p.id = al.pessoa_id
+       where c.ativa), '[]'::jsonb),
+    'departamentos', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'nome', d.nome, 'tipo', d.tipo, 'ordem', d.ordem, 'pendente', d.pendente,
+               'lideres', coalesce((select jsonb_agg(case when lp.id is null then l.nome else nome_com_cargo(lp.cargo, lp.nome) end
+                                                      order by l.ordem, l.criado_em)
+                                      from lideres l left join pessoas lp on lp.id = l.pessoa_id
+                                     where l.departamento_id = d.id and l.ano_id = a.id),
+                                   '[]'::jsonb))
+             order by d.tipo, d.ordem, d.nome)
+        from departamentos d where d.ativo), '[]'::jsonb),
+    'promocoes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'nome', p.nome, 'cargo_anterior', pr.cargo_anterior, 'cargo_novo', pr.cargo_novo,
+               'congregacao', (select c.nome from congregacoes c where c.id = p.congregacao_id))
+             order by pr.cargo_novo, p.nome)
+        from promocoes pr join pessoas p on p.id = pr.pessoa_id
+       where pr.ano_id = a.id), '[]'::jsonb))
+  from anos a where a.id = p_ano_id
+$$;
+
+create or replace function public.dados_completos() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if email_atual() <> '' then perform exigir_autorizacao(); end if;
+  return jsonb_build_object(
+    'versao', 2,
+    'gerado_em', now(),
+    'configuracoes', (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from configuracoes t),
+    'anos',          (select coalesce(jsonb_agg(to_jsonb(t) order by ano), '[]') from anos t),
+    'congregacoes',  (select coalesce(jsonb_agg(to_jsonb(t) order by ordem), '[]') from congregacoes t),
+    'pessoas',       (select coalesce(jsonb_agg(to_jsonb(t) - 'nome_norm' order by nome), '[]') from pessoas t),
+    'alocacoes',     (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from alocacoes t),
+    'departamentos', (select coalesce(jsonb_agg(to_jsonb(t) order by tipo, ordem), '[]') from departamentos t),
+    'lideres',       (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from lideres t),
+    'promocoes',     (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from promocoes t));
+end $$;
+
+create or replace function public.restaurar_dados(p_dados jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform exigir_autorizacao();
+  if p_dados ->> 'versao' is null then raise exception 'Arquivo de backup inválido.'; end if;
+  perform fazer_backup('antes de restaurar');
+  perform set_config('app.sem_auditoria', 'on', true);
+
+  delete from promocoes;
+  delete from lideres; delete from alocacoes; delete from departamentos;
+  delete from pessoas; delete from congregacoes; delete from anos;
+
+  update configuracoes c set
+    nome_igreja = x.nome_igreja, subtitulo = x.subtitulo, logo = x.logo, cidade = x.cidade,
+    titulo_documento = x.titulo_documento, pastor_presidente = x.pastor_presidente,
+    cargo_assinatura = x.cargo_assinatura
+  from jsonb_populate_recordset(null::configuracoes, p_dados -> 'configuracoes') x where c.id = 1;
+
+  insert into anos select * from jsonb_populate_recordset(null::anos, p_dados -> 'anos');
+  insert into congregacoes select * from jsonb_populate_recordset(null::congregacoes, p_dados -> 'congregacoes');
+  insert into pessoas (id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em)
+    select id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em
+      from jsonb_populate_recordset(null::pessoas, p_dados -> 'pessoas');
+  insert into alocacoes select * from jsonb_populate_recordset(null::alocacoes, p_dados -> 'alocacoes');
+  insert into departamentos select * from jsonb_populate_recordset(null::departamentos, p_dados -> 'departamentos');
+  insert into lideres select * from jsonb_populate_recordset(null::lideres, p_dados -> 'lideres');
+  insert into promocoes select * from jsonb_populate_recordset(null::promocoes, coalesce(p_dados -> 'promocoes', '[]'));
+  perform setval(pg_get_serial_sequence('public.anos', 'id'), greatest((select max(id) from anos), 1));
+
+  perform set_config('app.sem_auditoria', 'off', true);
+  insert into auditoria (tabela, acao, usuario, depois)
+  values ('sistema', 'restaurou backup', email_atual(), jsonb_build_object('gerado_em', p_dados -> 'gerado_em'));
+end $$;
+
+-- Leitura dos pastores: inclui as promoções; as anotações do editor não vão
+create or replace function public.leitura_dados(p_codigo text, p_versao bigint default null)
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_cod text := upper(regexp_replace(coalesce(p_codigo, ''), '[^A-Za-z0-9]', '', 'g'));
+  v_acesso acessos_leitura%rowtype;
+  v_origem text;
+  v_versao bigint;
+begin
+  begin
+    v_origem := split_part(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-forwarded-for', ',', 1);
+  exception when others then v_origem := null;
+  end;
+  v_origem := coalesce(nullif(trim(v_origem), ''), 'desconhecida');
+
+  if (select count(*) from acessos_tentativas
+       where origem = v_origem and not ok and quando > now() - interval '15 minutes') >= 10 then
+    return jsonb_build_object('erro', 'Muitas tentativas com código errado. Aguarde 15 minutos e tente de novo.');
+  end if;
+
+  select * into v_acesso from acessos_leitura where codigo = v_cod and ativo;
+  if v_acesso.id is null then
+    insert into acessos_tentativas (origem, ok) values (v_origem, false);
+    delete from acessos_tentativas where quando < now() - interval '1 day';
+    return jsonb_build_object('erro', 'Código inválido ou cancelado.', 'invalido', true);
+  end if;
+  if v_acesso.ultimo_acesso is null or v_acesso.ultimo_acesso < now() - interval '5 minutes' then
+    update acessos_leitura set ultimo_acesso = now() where id = v_acesso.id;
+  end if;
+
+  select coalesce(max(id), 0) into v_versao from auditoria;
+  if p_versao is not null and p_versao = v_versao then
+    return jsonb_build_object('versao', v_versao, 'nome', v_acesso.nome, 'sem_mudanca', true);
+  end if;
+  return jsonb_build_object(
+    'versao', v_versao,
+    'nome', v_acesso.nome,
+    'db', jsonb_build_object(
+      'configuracoes', (select to_jsonb(t) from configuracoes t where id = 1),
+      'anos',          (select coalesce(jsonb_agg(to_jsonb(t) order by ano), '[]') from anos t),
+      'congregacoes',  (select coalesce(jsonb_agg(to_jsonb(t) order by ordem), '[]') from congregacoes t),
+      'pessoas',       (select coalesce(jsonb_agg(to_jsonb(t) - 'nome_norm' order by nome), '[]') from pessoas t),
+      'alocacoes',     (select coalesce(jsonb_agg(to_jsonb(t) - 'observacao'), '[]') from alocacoes t),
+      'departamentos', (select coalesce(jsonb_agg(to_jsonb(t) order by tipo, ordem), '[]') from departamentos t),
+      'lideres',       (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from lideres t),
+      'promocoes',     (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from promocoes t)));
+end $$;
+
+revoke execute on function public.promover_obreiro(int, uuid, text), public.desfazer_promocao(int, uuid),
+  public.recomecar_ano(int, boolean), public.sigla_cargo(text), public.nome_com_cargo(text, text) from anon, public;
+grant execute on function public.promover_obreiro(int, uuid, text), public.desfazer_promocao(int, uuid),
+  public.recomecar_ano(int, boolean), public.sigla_cargo(text), public.nome_com_cargo(text, text) to authenticated;
+revoke execute on function public.montar_lista_final(int) from authenticated;
+grant execute on function public.leitura_dados(text, bigint) to anon, authenticated;
