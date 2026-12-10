@@ -57,3 +57,9 @@
 
 /* Pré-visualização na tela (histórico por ano) */
 .previa { background: #fff; padding: 18mm 16mm; box-shadow: var(--sombra, 0 2px 8px rgba(0,0,0,.1)); max-width: 210mm; margin: 0 auto; }
+
+/* nome de congregação comprido: ele quebra a linha; o dirigente fica inteiro, numa linha só */
+.item-rotulo { flex: 0 1 auto; min-width: 0; }
+.item-valor { flex: 0 0 auto; max-width: 60%; white-space: normal; text-align: right; }
+.documento-branco .item-pontos small { white-space: nowrap; }
+.documento-branco .item-pontos { min-width: 30%; }

@@ -302,7 +302,7 @@ await teste('promoção: Diácono → Presbítero aparece no Resumo, no filtro, 
   await pc.selectOption('#filtro-situacao', ''); await pc.fill('#busca-obreiro', '');
   await pc.click('[data-aba=resumo]');
   const quadro = await pc.locator('.cartao-promocoes').innerText();
-  assert.ok(quadro.includes('Dc. Davi Nunes') && quadro.includes('Pb. Davi Nunes'), quadro);
+  assert.ok(quadro.includes('Davi Nunes') && quadro.includes('Diácono → Presbítero') && !quadro.includes('Dc. Davi Nunes'), quadro);
   await pc.click('#btn-imprimir');
   const impresso = await pc.locator('#impressao').innerText();
   assert.ok(/Promoções[\s\S]*Dc\. Davi Nunes[\s\S]*Diácono → Presbítero/.test(impresso), 'seção Promoções no documento');

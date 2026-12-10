@@ -111,6 +111,13 @@ Ao abrir o ano novo, **todas as congregações começam "Aguardando decisão"**.
 
 - **Modo púlpito** (Mais → Imprimir, ou na aba Dirigentes): leitura no tablet em letra bem grande, **um item por vez**, na mesma ordem do documento (Diretoria, congregações, departamentos, promoções). Toque à direita ou ◀ ▶ para avançar e voltar; também arrastar para o lado e as setas do teclado. ✕ ou Esc fecha.
 - **Tela sempre acesa:** com o sistema aberto, a tela do tablet não apaga sozinha (no app Android, sempre; no navegador, quando o aparelho permite).
+- **Testado em 6 aparelhos ao mesmo tempo** (iPad, Galaxy Tab, Galaxy A55, iPhone SE, Pixel 7, Galaxy S24), com testadores automáticos. Ajustes feitos a partir disso:
+  - abas com o nome inteiro no tablet e encurtadas no celular pequeno ("Congreg.", "Deptos."); o ano do topo legível no iPad/iPhone;
+  - aba Mais e aba Dirigentes em uma coluna no tablet em pé, sem campos espremidos nem nomes quebrando letra por letra; o remanejado mostra "veio de…" embaixo do nome;
+  - no Decidir em sequência os botões Fica e Sai ficam sempre no mesmo lugar; o aviso com Desfazer aparece no alto e não cobre botões;
+  - filtros quebram a linha em vez de sumir para o lado; lembrete de backup discreto;
+  - na vaga, digitar "Pb", "Pr"… procura pelo nome e não oferece criar obreiro com esse nome;
+  - impressão conferida em todos os modos (documento final, folha em branco com e sem o atual, Ctrl+P) e nos aparelhos: nome comprido de congregação ou de dirigente quebra a linha sem sair da folha.
 - **Lembrete de backup:** o Resumo avisa quando faz mais de 7 dias que você não baixa o arquivo de backup neste aparelho, com o botão "Baixar agora".
 
 ## Fechar o ano e começar o próximo

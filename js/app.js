@@ -311,7 +311,7 @@ function telaResumo() {
     <button class="numero n-novo" data-ir="congregacoes" data-filtro="novos"><b>${r.novos.length + r.remanejados.length}</b><span>novos e remanejados</span></button>
   </div>
   <div class="cartao">
-    <div style="display:flex;justify-content:space-between;gap:.5rem"><b>Andamento</b><span>${decididas} de ${r.total} decididas (${pct}%) · ${r.comDirigente.length} com dirigente</span></div>
+    <div style="display:flex;justify-content:space-between;gap:.2rem .5rem;flex-wrap:wrap"><b>Andamento</b><span>${decididas} de ${r.total} decididas (${pct}%) · ${r.comDirigente.length} com dirigente</span></div>
     <div class="barra"><div style="width:${pct}%"></div></div>
   </div>
   <div class="colunas">
@@ -344,15 +344,17 @@ function telaDirigentes() {
   const rotulo = l => {
     if (l.situacao === 'permanece') return '<span class="sit sit-fica">Fica</span>';
     if (l.situacao === 'novo') return '<span class="sit sit-novo">Novo</span>';
-    if (l.situacao === 'remanejado') {
-      const de = prev && l.pessoa ? porId(db.congregacoes, alocacaoDaPessoa(db, prev.id, l.pessoa.id)?.congregacao_id)?.nome : null;
-      return `<span class="sit sit-novo">Remanejado${de ? ' de ' + h(de) : ''}</span>`;
-    }
+    if (l.situacao === 'remanejado') return '<span class="sit sit-novo">Remanejado</span>';
     return l.situacao === 'vago' ? '<span class="sit sit-vago">Vaga</span>' : '<span class="sit sit-aguardando">Aguardando</span>';
+  };
+  // de onde veio o remanejado (linha pequena embaixo do nome, sem cortar)
+  const origem = l => {
+    const de = l.situacao === 'remanejado' && prev && l.pessoa ? porId(db.congregacoes, alocacaoDaPessoa(db, prev.id, l.pessoa.id)?.congregacao_id)?.nome : null;
+    return de ? `<small class="dir-origem">veio de ${h(de)}</small>` : '';
   };
   const linha = l => `<li class="dir-linha ${l.pessoa ? '' : 'sem'}"><span class="dir-num">${numero.get(l.congregacao.id)}.</span>
     <span class="dir-cong">${h(l.congregacao.nome)}</span>
-    <span class="dir-nome">${l.pessoa ? h(nomeComCargo(l.pessoa)) + ' ' + seloPromocao(l.pessoa, ano.id) : '—'}</span>${rotulo(l)}</li>`;
+    <span class="dir-nome">${l.pessoa ? h(nomeComCargo(l.pessoa)) + ' ' + seloPromocao(l.pessoa, ano.id) : '<span class="dica">ainda sem dirigente</span>'}${origem(l)}</span>${rotulo(l)}</li>`;
   const areas = areasDe(linhas);
   const corpo = areas.map(a => {
     const da = linhas.filter(l => (l.congregacao.area || 'Sem área') === a);
@@ -365,7 +367,7 @@ function telaDirigentes() {
   <p class="dica" style="margin-top:0">Só consulta: mostra quem ficou à frente de cada congregação em ${ano.ano}. Para alterar, use a aba Congregações.</p>
   <button class="btn btn-primario btn-sequencia" data-acao="pulpito">📖 Modo púlpito: ler em letra grande, um por vez</button>
   <div class="chips" style="margin-bottom:.6rem">${filtros.map(([k, v]) => `<button class="chip ${so === k ? 'ativo' : ''}" data-dir-filtro="${k}">${v}</button>`).join('')}</div>
-  ${linhas.length ? `<div class="colunas">${corpo}</div>` : '<p class="vazio">Nenhuma congregação neste filtro.</p>'}`;
+  ${linhas.length ? `<div class="colunas colunas-dir">${corpo}</div>` : '<p class="vazio">Nenhuma congregação neste filtro.</p>'}`;
 }
 
 // Lembrete: guardar uma cópia do backup fora do sistema (Drive, pendrive) pelo menos 1 vez por semana
@@ -375,9 +377,8 @@ function lembreteBackup() {
   const ultimo = localStorage.getItem(CHAVE_ARQUIVO);
   const dias = ultimo ? Math.floor((Date.now() - new Date(ultimo)) / 864e5) : null;
   if (dias != null && dias < 7) return '';
-  return `<div class="alerta-caixa lembrete-backup">💾 ${dias == null ? 'Você ainda não baixou um arquivo de backup neste aparelho.' : `Faz ${dias} dias que você não baixa o arquivo de backup.`}
-    Guarde uma cópia no Google Drive ou num pendrive.
-    <button class="btn btn-peq" data-acao="exportar-backup">Baixar agora</button></div>`;
+  return `<div class="lembrete-backup"><span>💾 ${dias == null ? 'Guarde uma cópia dos dados' : `Última cópia guardada há ${dias} dias`} (Drive ou pendrive).</span>
+    <button class="btn btn-peq" data-acao="exportar-backup">Baixar cópia</button></div>`;
 }
 
 // Quadro "Promoções do ano": quem foi promovido, o que era e o novo cargo
@@ -386,8 +387,8 @@ function cartaoPromocoes(ano) {
   const lista = promocoesDoAno(db, ano.id).map(pr => ({ pr, p: porId(db.pessoas, pr.pessoa_id) })).filter(x => x.p)
     .sort((a, b) => CARGOS.findIndex(c => c.nome === a.pr.cargo_novo) - CARGOS.findIndex(c => c.nome === b.pr.cargo_novo) || a.p.nome.localeCompare(b.p.nome, 'pt-BR'));
   return `<div class="cartao cartao-promocoes"><h3 class="subtitulo" style="margin-top:0">⬆ Promoções de ${ano.ano} · ${lista.length}</h3>
-    ${lista.length ? `<ul class="lista-nomes">${lista.map(({ pr, p }) => `<li><span><b>${h(nomeNoAno(db, p, anoAnterior(db, ano.id)?.id ?? -1) || p.nome)}</b> → <b>${h(nomeComCargo(p))}</b><br>
-      <small class="dica">${h(textoPromocao(pr))}${p.congregacao_id ? ' · congrega em ' + h(porId(db.congregacoes, p.congregacao_id)?.nome || '') : ''}</small></span>
+    ${lista.length ? `<ul class="lista-nomes">${lista.map(({ pr, p }) => `<li><span><b>${h(p.nome)}</b><br>
+      <span class="promo-cargos">${h(textoPromocao(pr))}</span>${p.congregacao_id ? `<br><small class="dica">congrega em ${h(porId(db.congregacoes, p.congregacao_id)?.nome || '')}</small>` : ''}</span>
       ${bloqueado() ? '' : `<button class="btn btn-peq" data-acao="desfazer-promocao" data-pessoa="${p.id}">Desfazer</button>`}</li>`).join('')}</ul>`
       : `<p class="vazio">Nenhuma ainda.${bloqueado() ? '' : ' Use “⬆ Promover” na aba Obreiros.'}</p>`}
   </div>`;
@@ -442,7 +443,7 @@ function telaCongregacoes() {
   return `
   <h2 class="titulo">Congregações <small class="dica">${r.total - r.aguardando.length}/${r.total} decididas · ${r.vagas.length} vagas</small></h2>
   <div class="filtros">
-    <input type="search" id="busca" data-foco="busca" placeholder="Buscar congregação ou dirigente (todas as áreas)…" value="${h(ui.busca)}">
+    <input type="search" id="busca" data-foco="busca" placeholder="Buscar congregação ou dirigente…" value="${h(ui.busca)}">
   </div>
   ${!bloqueado() && r.aguardando.length ? `<button class="btn btn-primario btn-sequencia" data-acao="seq-iniciar">▶ Decidir em sequência: Fica ou Sai <span class="conta">${r.aguardando.length} aguardando</span></button>` : ''}
   <div class="chips" style="margin-bottom:.6rem">${filtros.map(([k, v]) => `<button class="chip ${ui.filtro === k ? 'ativo' : ''}" data-filtro-chip="${k}">${v}</button>`).join('')}</div>
@@ -576,13 +577,14 @@ function decidirVaga(congId) {
 let ac = null; // { input, itens, sel }
 function abrirSugestoes(input) {
   fecharSugestoes();
-  const texto = input.value;
+  // quem digita o título por hábito ("Pb João", "Pr.") busca só pelo nome
+  const texto = input.value.replace(/^\s*(pr|pb|dc|ev|aux|ir|irm[ãa]|pastor|presb[íi]tero|di[áa]cono|evangelista|auxiliar)\.?(\s+|$)/i, '');
   const lista = sugestoes(store.db, store.anoId, texto);
   const exatoNoBanco = pessoaPorNome(store.db, texto);
   const exato = lista.find(s => normalizar(s.pessoa.nome) === normalizar(texto));
   const congAtual = input.dataset.cong;
   const itens = lista.filter(s => s.jaEm?.id !== congAtual).map(s => ({ tipo: 'pessoa', pessoa: s.pessoa, aguardaEm: s.aguardaEm, jaEm: s.jaEm }));
-  if (limparNome(texto) && !exatoNoBanco) itens.push({ tipo: 'novo', nome: limparNome(texto) });
+  if (limparNome(texto).length >= 3 && !exatoNoBanco) itens.push({ tipo: 'novo', nome: limparNome(texto) });
   if (!itens.length) return;
   let sel = exato ? itens.findIndex(i => i.pessoa === exato.pessoa) : 0;
   if (sel < 0 || itens[sel]?.jaEm) sel = itens.findIndex(i => !i.jaEm); // Enter nunca move alguém já escolhido sem querer
@@ -1134,7 +1136,7 @@ function telaMais() {
   const areas = [...new Set(db.congregacoes.map(c => c.area).filter(Boolean))];
   return `
   <h2 class="titulo">Mais</h2>
-  <div class="colunas">
+  <div class="colunas colunas-mais">
   <div>
     ${cartaoImprimir()}
 
@@ -1448,7 +1450,7 @@ function itensPulpito() {
   lista.congregacoes.forEach((c, i) => itens.push({ secao: 'Dirigentes das Congregações' + (c.area ? ' · ' + c.area : ''), titulo: `${i + 1}. ${c.nome}`, nomes: [c.dirigente || '—'] }));
   deps('geral', 'Departamentos Gerais');
   deps('local', 'Templo Central — Departamentos Locais');
-  (lista.promocoes || []).forEach(x => itens.push({ secao: 'Promoções', titulo: [sigla(x.cargo_anterior), x.nome].filter(Boolean).join(' '), nomes: [`${x.cargo_anterior || 'Irmão'} → ${x.cargo_novo}`] }));
+  (lista.promocoes || []).forEach(x => itens.push({ secao: 'Promoções', titulo: x.nome, nomes: [`${x.cargo_anterior || 'Irmão'} → ${x.cargo_novo}`] }));
   return itens;
 }
 function desenharPulpito() {
