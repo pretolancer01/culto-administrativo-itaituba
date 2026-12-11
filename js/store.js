@@ -96,7 +96,9 @@ export class Store {
       await this.recarregar();
     } finally {
       this.enviando = false;
-      if (this.recarregarDepois && !this.fila.length) { this.recarregarDepois = false; this.recarregar(); }
+      // alteração feita enquanto recarregava: envia já (antes ficava esperando até 15 s)
+      if (this.fila.length && this.status !== 'offline') setTimeout(() => this.sincronizar(), 0);
+      else if (this.recarregarDepois && !this.fila.length) { this.recarregarDepois = false; this.recarregar(); }
     }
   }
 

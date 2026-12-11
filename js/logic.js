@@ -28,7 +28,7 @@ export function normalizar(t) {
   return String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().trim().replace(/\s+/g, ' ');
 }
-export function limparNome(t) { return String(t ?? '').trim().replace(/\s+/g, ' '); }
+export function limparNome(t) { return String(t ?? '').trim().replace(/\s+/g, ' ').slice(0, 150).trim(); }
 
 export function uuid() {
   if (globalThis.crypto?.randomUUID) return crypto.randomUUID();

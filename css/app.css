@@ -534,3 +534,22 @@ body.com-aviso .conteudo { padding-bottom: 170px; }
 .seq-aviso .btn { flex: none; }
 .seq-aviso { flex-wrap: nowrap; font-size: .88rem; line-height: 1.25; }
 .seq-aviso > span { min-width: 0; }
+
+/* ===================== Teste de estresse (dez/2026) ===================== */
+/* palavra gigante (sem espaço) quebra a linha em vez de alargar a tela */
+body { overflow-wrap: break-word; }
+.conteudo, .cartao, .cong, .dep, .lista-nomes li, .toast, .ac-lista li, .dialogo, .seq-cartao { min-width: 0; max-width: 100%; }
+.cong *, .dep *, .lista-nomes li *, .toast > span, .ac-lista li *, .dialogo h3, .dialogo p, .seq-cong, .seq-pessoa, .seq-aviso > span,
+.dir-cong, .dir-nome, .obreiro-info, .dest-linha b, .cong-pessoa { overflow-wrap: anywhere; }
+.toast > span { flex: 1 1 auto; }
+.dialogo { max-width: calc(100vw - 1rem); }
+.dialogo select, .dialogo input, .dialogo textarea { max-width: 100%; }
+/* sequência: sem dirigente, "Fica vaga" fica do lado do Sai (o lado do Fica fica vazio) */
+.btn-decisao-vazio { display: block; }
+/* púlpito: nome comprido rola no meio; Anterior/Próximo sempre à vista; título do topo em 2 linhas */
+.pulpito-corpo { min-height: 0; overflow-y: auto; justify-content: safe center; }
+.pulpito-topo span:first-child { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; }
+.pulpito-conta { white-space: nowrap; }
+/* aviso da sequência com altura fixa (2 linhas): os botões Fica/Sai não descem quando o texto é maior */
+.seq-aviso { height: 3.2rem; min-height: 0; }
+.seq-aviso > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

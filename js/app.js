@@ -37,17 +37,30 @@ function limparAvisos() { $('#toasts').replaceChildren(); document.body.classLis
 // Diálogo simples que devolve os campos do formulário (ou null se cancelar)
 function dialogo({ titulo, corpo = '', ok = 'Salvar', cancelar = 'Cancelar', perigo = false, aoAbrir }) {
   const d = $('#dialogo');
+  if (d.open) return Promise.resolve(null); // toque repetido: não empilha outro diálogo
   d.innerHTML = `<form method="dialog"><h3>${h(titulo)}</h3>${corpo}
     <div class="rodape">${cancelar ? `<button value="cancelar" class="btn" formnovalidate>${h(cancelar)}</button>` : ''}
     ${ok ? `<button value="ok" class="btn ${perigo ? 'btn-perigo' : 'btn-primario'}">${h(ok)}</button>` : ''}</div></form>`;
   return new Promise(res => {
     const f = $('form', d);
-    d.onclose = () => res(d.returnValue === 'ok' ? Object.fromEntries(new FormData(f)) : null);
+    d.onclose = () => { res(d.returnValue === 'ok' ? Object.fromEntries(new FormData(f)) : null); };
     d.returnValue = '';
-    d.showModal();
+    d.showModal(); marcarHistorico();
+    limitarCampos(d);
     aoAbrir?.(d, v => { d.returnValue = 'ok'; d.close(); res(v); });
     $('input:not([type=hidden]), textarea', d)?.focus();
   });
+}
+// "Voltar" do celular/navegador: fecha o diálogo ou o modo púlpito, em vez de sair do sistema
+// guarda um passo no histórico enquanto há diálogo ou púlpito aberto (sem voltar sozinho ao fechar)
+function marcarHistorico() { if (!history.state?.camada) history.pushState({ camada: 1 }, ''); }
+window.addEventListener('popstate', () => {
+  const d = $('#dialogo'); if (d.open) { d.returnValue = ''; d.close(); return; }
+  if (!$('#pulpito').hidden) fecharPulpito();
+});
+// campos de texto com limite (nome gigante não quebra a tela nem o documento)
+function limitarCampos(raiz = document) {
+  for (const i of raiz.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=date]):not([type=number]):not([maxlength])')) i.maxLength = 120;
 }
 const confirmar = (titulo, texto, ok = 'Confirmar', perigo = false) =>
   dialogo({ titulo, corpo: `<p>${h(texto)}</p>`, ok, perigo }).then(r => r !== null);
@@ -283,6 +296,7 @@ function render() {
     }
   }
   if (aba === 'mais' && !leitura()) carregarListasMais();
+  limitarCampos(conteudo);
 }
 
 function telaPrimeiroUso() {
@@ -445,7 +459,7 @@ function telaCongregacoes() {
     if (!linhas.length) corpo = '';
   } else corpo = `<div class="congs">${linhas.map(card).join('')}</div>`;
   return `
-  <h2 class="titulo">Congregações <small class="dica">${r.total - r.aguardando.length}/${r.total} decididas · ${r.vagas.length} vagas</small></h2>
+  <h2 class="titulo">Congregações <small class="dica">${r.total - r.aguardando.length}/${r.total} decididas · ${r.vagas.length} ${r.vagas.length === 1 ? 'vaga' : 'vagas'}</small></h2>
   <div class="filtros">
     <input type="search" id="busca" data-foco="busca" placeholder="Buscar congregação ou dirigente…" value="${h(ui.busca)}">
   </div>
@@ -459,6 +473,9 @@ function telaCongregacoes() {
 
 // --- Decidir em sequência: uma congregação por vez, só Fica ou Sai.
 // Depois, "Ver só as vagas" mostra as que precisam de novo dirigente.
+// toque duplo sem querer: o 2º toque cairia na próxima congregação, então ignora toques muito rápidos
+let ultimoToqueSeq = 0;
+function toqueCedo() { const agora = Date.now(); if (agora - ultimoToqueSeq < 450) return true; ultimoToqueSeq = agora; return false; }
 function telaSequencia() {
   const db = store.db, ano = store.ano;
   const r = resumo(db, ano.id);
@@ -474,7 +491,7 @@ function telaSequencia() {
   const topo = `<div class="seq-topo"><h2 class="titulo" style="margin:0">Decidir em sequência</h2>
     <button class="btn" data-acao="seq-sair">✕ Sair</button></div>
     <div class="cartao"><div style="display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap"><b>${decididas} de ${r.total} decididas</b>
-    <span>${r.fica.length} ficam · ${r.vagas.length} vagas</span></div><div class="barra"><div style="width:${pct}%"></div></div>
+    <span>${r.fica.length} ${r.fica.length === 1 ? 'fica' : 'ficam'} · ${r.vagas.length} ${r.vagas.length === 1 ? 'vaga' : 'vagas'}</span></div><div class="barra"><div style="width:${pct}%"></div></div>
     <div class="seq-aviso" aria-live="polite">${ui.seqAviso ? `<span>${h(ui.seqAviso.msg)}</span>${ui.seqAviso.acao ? `<button class="btn btn-peq" data-acao="seq-desfazer">↶ ${h(ui.seqAviso.acao.rotulo)}</button>` : ''}` : '<span class="dica">Toque em Fica ou Sai. Dá para desfazer aqui.</span>'}</div></div>`;
   if (!l) return `${topo}
     <div class="cartao seq-fim"><p class="seq-grande">✓ Todas as congregações foram decididas.</p>
@@ -490,7 +507,7 @@ function telaSequencia() {
     <div class="cong-ano">Dirigente em ${prev ? prev.ano : 'antes'}</div>
     <div class="seq-pessoa">${ant ? h(prev ? nomeNoAno(db, ant, prev.id) : nomeComCargo(ant)) + ' ' + seloPromocao(ant) : '<i class="dica">sem dirigente</i>'}</div>
     <div class="decisao seq-decisao">
-      ${ant ? `<button class="btn-decisao fica" data-acao="seq-fica" data-cong="${c.id}">✓ Fica</button>` : ''}
+      ${ant ? `<button class="btn-decisao fica" data-acao="seq-fica" data-cong="${c.id}">✓ Fica</button>` : '<span class="btn-decisao-vazio" aria-hidden="true"></span>'}
       <button class="btn-decisao vaga" data-acao="seq-vaga" data-cong="${c.id}">${ant ? '✕ Sai' : 'Fica vaga'}</button>
     </div>
     <div class="grupo-btn seq-nav">
@@ -784,6 +801,7 @@ conteudo.addEventListener('submit', e => {
   const f = e.target;
   if (f.id === 'form-obreiro') {
     const d = Object.fromEntries(new FormData(f));
+    if (!limparNome(d.nome)) { toast('Digite o nome do obreiro.', { erro: true }); return; }
     try {
       store.acao({ tipo: 'upsert', tabela: 'pessoas', linha: { id: uuid(), nome: limparNome(d.nome), nome_completo: limparNome(d.nome_completo) || null,
         cargo: d.cargo || null, congregacao_id: d.congregacao_id || null, ativo: true, novo_em_ano: store.ano?.ano ?? null, observacao: null } });
@@ -906,11 +924,12 @@ function reordenar(lista, tabela, id, delta) {
 const ACOES = {
   'app-instalar': () => abrirInstalar(),
   'app-atualizar': () => verificarAtualizacao(true),
-  'seq-desfazer': () => { const a = ui.seqAviso?.acao; ui.seqAviso = null; a?.fn(); render(); },
+  'seq-desfazer': () => { const a = ui.seqAviso?.acao; ui.seqAviso = null; a?.fn();
+    if (ui.seqUltima) { ui.seqAtual = ui.seqUltima; ui.seqPulados?.delete(ui.seqUltima); ui.seqUltima = null; } render(); },
   'seq-iniciar': () => { ui.seqAviso = null; limparAvisos(); ui.seq = true; ui.seqPulados = new Set(); ui.seqAtual = null; fecharSugestoes(); render(); window.scrollTo(0, 0); },
   'seq-sair': () => { ui.seq = false; ui.seqAviso = null; render(); window.scrollTo(0, 0); },
-  'seq-fica': t => { decidirFica(t.dataset.cong); render(); },
-  'seq-vaga': t => { decidirVaga(t.dataset.cong); render(); },
+  'seq-fica': t => { if (toqueCedo()) return; ui.seqUltima = t.dataset.cong; decidirFica(t.dataset.cong); render(); },
+  'seq-vaga': t => { if (toqueCedo()) return; ui.seqUltima = t.dataset.cong; decidirVaga(t.dataset.cong); render(); },
   'seq-pular': () => { ui.seqPulados.add(ui.seqAtual); const ids = resumo(store.db, store.anoId).linhas.map(l => l.congregacao.id);
     ui.seqAtual = ids[(ids.indexOf(ui.seqAtual) + 1) % ids.length]; render(); },
   'seq-ver-vagas': () => { ui.seq = false; ui.filtro = 'vagas'; ui.busca = ''; render(); window.scrollTo(0, 0); },
@@ -1481,10 +1500,16 @@ function itensPulpito() {
   (lista.promocoes || []).forEach(x => itens.push({ secao: 'Promoções', titulo: x.nome, nomes: [`${x.cargo_anterior || 'Irmão'} → ${x.cargo_novo}`] }));
   return itens;
 }
+// contador dentro da seção ("3 de 12"), não do documento inteiro
+function contaSecao(itens, i) {
+  const grupo = x => x.secao.split(' · ')[0];
+  const mesmos = itens.filter(x => grupo(x) === grupo(itens[i]));
+  return mesmos.length > 1 ? `${mesmos.indexOf(itens[i]) + 1} de ${mesmos.length}` : '';
+}
 function desenharPulpito() {
   const { itens, i } = pulpito, it = itens[i];
   $('#pulpito').innerHTML = `
-    <div class="pulpito-topo"><span>${h(it.secao)}</span><span>${i + 1} / ${itens.length}</span>
+    <div class="pulpito-topo"><span>${h(it.secao)}</span><span class="pulpito-conta">${contaSecao(itens, i)}</span>
       <button class="pulpito-fechar" data-pulpito="fechar" aria-label="Fechar modo púlpito">✕</button></div>
     <div class="pulpito-corpo ${it.capa ? 'capa' : ''} ${it.nomes.length > 4 ? 'muitos' : it.nomes.length > 2 ? 'varios' : ''}">
       <div class="pulpito-titulo">${h(it.titulo)}</div>
@@ -1500,7 +1525,7 @@ function abrirPulpito(inicio) {
   pulpito.itens = itensPulpito(); pulpito.i = 0;
   // aberto pela aba Dirigentes: começa na 1ª congregação (dá para voltar à Diretoria com "Anterior")
   if (inicio === 'congregacoes') pulpito.i = Math.max(0, pulpito.itens.findIndex(x => x.secao.startsWith('Dirigentes das Congregações')));
-  const el = $('#pulpito'); el.hidden = false; document.body.classList.add('com-pulpito');
+  const el = $('#pulpito'); if (el.hidden) marcarHistorico(); el.hidden = false; document.body.classList.add('com-pulpito');
   desenharPulpito();
   el.requestFullscreen?.().catch(() => {});
 }
