@@ -22,7 +22,9 @@ function toast(msg, { erro = false, acao = null, tempo = 6000 } = {}) {
   if (typeof ui !== 'undefined' && ui.seq && aba === 'congregacoes' && !erro) { ui.seqAviso = { msg, acao }; return; }
   const el = document.createElement('div');
   el.className = 'toast' + (erro ? ' erro' : '');
-  el.innerHTML = `<span>${h(msg)}</span>`;
+  el.innerHTML = `<span title="Toque para fechar">${h(msg)}</span>`;
+  el.firstChild.onclick = () => { el.remove(); if (!$('#toasts').children.length) document.body.classList.remove('com-aviso'); };
+  if (acao) tempo = Math.max(tempo, 12000); // tempo para pensar antes de desfazer
   if (acao) {
     const b = document.createElement('button'); b.textContent = acao.rotulo;
     b.onclick = () => { el.remove(); acao.fn(); }; el.append(b);
@@ -452,6 +454,8 @@ function telaCongregacoes() {
   if (areas.length > 1 && !busca) {
     if (!areas.includes(ui.area)) ui.area = areas[0];
     const conta = a => linhas.filter(l => (l.congregacao.area || 'Sem área') === a).length;
+    if (ui.areaAuto && !conta(ui.area)) ui.area = areas.find(a => conta(a)) || ui.area;
+    ui.areaAuto = false;
     abasArea = `<div class="abas-area" role="tablist">${areas.map(a => `<button role="tab" class="aba-area ${a === ui.area ? 'ativa' : ''}" data-area="${h(a)}" aria-selected="${a === ui.area}">${h(a)} <span class="conta">${conta(a)}</span></button>`).join('')}</div>`;
     const daArea = linhas.filter(l => (l.congregacao.area || 'Sem área') === ui.area);
     corpo = daArea.length ? `<div class="congs" id="congs-area">${daArea.map(card).join('')}</div>`
@@ -507,8 +511,8 @@ function telaSequencia() {
     <div class="cong-ano">Dirigente em ${prev ? prev.ano : 'antes'}</div>
     <div class="seq-pessoa">${ant ? h(prev ? nomeNoAno(db, ant, prev.id) : nomeComCargo(ant)) + ' ' + seloPromocao(ant) : '<i class="dica">sem dirigente</i>'}</div>
     <div class="decisao seq-decisao">
-      ${ant ? `<button class="btn-decisao fica" data-acao="seq-fica" data-cong="${c.id}">✓ Fica</button>` : '<span class="btn-decisao-vazio" aria-hidden="true"></span>'}
-      <button class="btn-decisao vaga" data-acao="seq-vaga" data-cong="${c.id}">${ant ? '✕ Sai' : 'Fica vaga'}</button>
+      ${ant ? `<button class="btn-decisao fica" data-acao="seq-fica" data-cong="${c.id}">✓ Fica</button>` : ''}
+      <button class="btn-decisao vaga${ant ? '' : ' sozinho'}" data-acao="seq-vaga" data-cong="${c.id}">${ant ? '✕ Sai' : 'Fica vaga'}</button>
     </div>
     <div class="grupo-btn seq-nav">
       <button class="btn" data-acao="seq-pular">Pular por enquanto →</button>
@@ -711,10 +715,10 @@ conteudo.addEventListener('click', async e => {
   const t = e.target.closest('[data-acao], [data-ir], [data-filtro-chip], [data-dir-filtro], [data-cargo-chip], [data-area]');
   if (!t) return;
   if (t.dataset.ir) {
-    aba = t.dataset.ir; if (t.dataset.filtro) ui.filtro = t.dataset.filtro;
+    aba = t.dataset.ir; if (t.dataset.filtro) { ui.filtro = t.dataset.filtro; ui.areaAuto = true; }
     history.replaceState(null, '', '#' + aba); render(); window.scrollTo(0, 0); return;
   }
-  if (t.dataset.filtroChip) { ui.filtro = t.dataset.filtroChip; render(); return; }
+  if (t.dataset.filtroChip) { ui.filtro = t.dataset.filtroChip; ui.areaAuto = true; render(); return; }
   if (t.dataset.dirFiltro) { ui.dirFiltro = t.dataset.dirFiltro; render(); return; }
   if (t.dataset.area) { ui.area = t.dataset.area; render(); requestAnimationFrame(() => $('.aba-area.ativa')?.scrollIntoView({ inline: 'center', block: 'nearest' })); return; }
   if (t.dataset.cargoChip != null) { ui.obCargo = t.dataset.cargoChip; render(); return; }
@@ -932,7 +936,7 @@ const ACOES = {
   'seq-vaga': t => { if (toqueCedo()) return; ui.seqUltima = t.dataset.cong; decidirVaga(t.dataset.cong); render(); },
   'seq-pular': () => { ui.seqPulados.add(ui.seqAtual); const ids = resumo(store.db, store.anoId).linhas.map(l => l.congregacao.id);
     ui.seqAtual = ids[(ids.indexOf(ui.seqAtual) + 1) % ids.length]; render(); },
-  'seq-ver-vagas': () => { ui.seq = false; ui.filtro = 'vagas'; ui.busca = ''; render(); window.scrollTo(0, 0); },
+  'seq-ver-vagas': () => { ui.seq = false; ui.filtro = 'vagas'; ui.busca = ''; ui.areaAuto = true; render(); window.scrollTo(0, 0); },
   'acessos-apagar-todos': async () => {
     const n = ui.acessos?.length || 0;
     if (!await confirmar('Apagar todos os códigos', `Os ${n} código(s) de acesso deixam de funcionar na hora e somem da lista. Quem estiver vendo é desconectado. Depois você gera códigos novos.`, 'Apagar todos', true)) return;
