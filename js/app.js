@@ -475,7 +475,7 @@ function telaCongregacoes() {
 // Depois, "Ver só as vagas" mostra as que precisam de novo dirigente.
 // toque duplo sem querer: o 2º toque cairia na próxima congregação, então ignora toques muito rápidos
 let ultimoToqueSeq = 0;
-function toqueCedo() { const agora = Date.now(); if (agora - ultimoToqueSeq < 450) return true; ultimoToqueSeq = agora; return false; }
+function toqueCedo() { const agora = Date.now(); if (agora - ultimoToqueSeq < 350) return true; ultimoToqueSeq = agora; return false; }
 function telaSequencia() {
   const db = store.db, ano = store.ano;
   const r = resumo(db, ano.id);

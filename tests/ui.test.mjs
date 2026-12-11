@@ -454,11 +454,13 @@ await teste('decidir em sequência: uma por vez (Fica / Sai), pular, e no fim ve
   await pc.waitForSelector('.seq-cartao');
   const primeira = await pc.locator('.seq-cong').innerText();
   await pc.click('[data-acao=seq-pular]');
+  await pc.waitForTimeout(50);
   assert.notEqual(await pc.locator('.seq-cong').innerText(), primeira, 'pular vai para a próxima');
   let fica = 0, sai = 0;
   for (let i = 0; i < 40 && await pc.locator('.seq-cartao').count(); i++) {
     const botao = i % 3 === 2 || !(await pc.locator('[data-acao=seq-fica]').count()) ? 'seq-vaga' : 'seq-fica';
     const antes = await pc.locator('.seq-cong').innerText();
+    await pc.waitForTimeout(380); // ritmo de gente (toque duplo rápido é ignorado de propósito)
     await pc.click(`[data-acao=${botao}]`);
     await pc.waitForFunction(a => document.querySelector('.seq-cong')?.textContent !== a, antes);
     botao === 'seq-fica' ? fica++ : sai++;
