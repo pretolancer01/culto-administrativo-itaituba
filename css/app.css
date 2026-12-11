@@ -553,3 +553,6 @@ body { overflow-wrap: break-word; }
 /* aviso da sequência com altura fixa (2 linhas): os botões Fica/Sai não descem quando o texto é maior */
 .seq-aviso { height: 3.2rem; min-height: 0; }
 .seq-aviso > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* púlpito: cabeçalho sempre da mesma altura (o ✕ não pula de lugar entre seções) */
+.pulpito-topo { min-height: 5.2rem; box-sizing: border-box; }
+.pulpito-topo span:first-child { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

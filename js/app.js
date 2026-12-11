@@ -325,7 +325,7 @@ function telaResumo() {
   <div class="numeros">
     <button class="numero n-aguardando" data-ir="congregacoes" data-filtro="aguardando"><b>${r.aguardando.length}</b><span>aguardando decisão</span></button>
     <button class="numero n-fica" data-ir="congregacoes" data-filtro="fica"><b>${r.fica.length}</b><span>ficam</span></button>
-    <button class="numero n-vago" data-ir="congregacoes" data-filtro="vagas"><b>${r.vagas.length}</b><span>vagas sem dirigente</span></button>
+    <button class="numero n-vago" data-ir="congregacoes" data-filtro="vagas"><b>${r.vagas.length}</b><span>${r.vagas.length === 1 ? 'vaga' : 'vagas'} sem dirigente</span></button>
     <button class="numero n-novo" data-ir="congregacoes" data-filtro="novos"><b>${r.novos.length + r.remanejados.length}</b><span>novos e remanejados</span></button>
   </div>
   <div class="cartao">
