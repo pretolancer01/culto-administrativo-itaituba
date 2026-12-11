@@ -18,6 +18,8 @@ const dataHora = iso => iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle:
 const fmtCodigo = c => String(c || '').replace(/^(.{4})(.+)$/, '$1-$2');
 
 function toast(msg, { erro = false, acao = null, tempo = 6000 } = {}) {
+  // no Decidir em sequência o aviso fica dentro da tela (embaixo do contador), sem cobrir nada
+  if (typeof ui !== 'undefined' && ui.seq && aba === 'congregacoes' && !erro) { ui.seqAviso = { msg, acao }; return; }
   const el = document.createElement('div');
   el.className = 'toast' + (erro ? ' erro' : '');
   el.innerHTML = `<span>${h(msg)}</span>`;
@@ -25,11 +27,12 @@ function toast(msg, { erro = false, acao = null, tempo = 6000 } = {}) {
     const b = document.createElement('button'); b.textContent = acao.rotulo;
     b.onclick = () => { el.remove(); acao.fn(); }; el.append(b);
   }
-  $('#toasts').append(el);
-  const maximo = matchMedia('(max-width: 599px)').matches ? 1 : 2; // no celular não cobre a tela
-  while ($('#toasts').children.length > maximo) $('#toasts').firstChild.remove();
-  setTimeout(() => el.remove(), tempo);
+  // um aviso por vez (o novo substitui o anterior), embaixo, sem cobrir o topo
+  $('#toasts').replaceChildren(el);
+  document.body.classList.add('com-aviso');
+  setTimeout(() => { el.remove(); if (!$('#toasts').children.length) document.body.classList.remove('com-aviso'); }, tempo);
 }
+function limparAvisos() { $('#toasts').replaceChildren(); document.body.classList.remove('com-aviso'); }
 
 // Diálogo simples que devolve os campos do formulário (ou null se cancelar)
 function dialogo({ titulo, corpo = '', ok = 'Salvar', cancelar = 'Cancelar', perigo = false, aoAbrir }) {
@@ -213,7 +216,7 @@ if (sessionStorage.getItem('culto-adm-aviso')) {
 // ======================================================== estrutura geral
 $('#abas').addEventListener('click', e => {
   const b = e.target.closest('button[data-aba]'); if (!b) return;
-  aba = b.dataset.aba; history.replaceState(null, '', '#' + aba);
+  aba = b.dataset.aba; history.replaceState(null, '', '#' + aba); limparAvisos();
   ui.historico = null; ui.backups = null; ui.acessos = null;
   render(); window.scrollTo(0, 0);
 });
@@ -223,8 +226,9 @@ window.addEventListener('beforeprint', () => {
   if (!document.body.classList.contains('imprimindo') && store?.ano) $('#impressao').innerHTML = montarDocumento(store.db, store.anoId);
 });
 
-function imprimirFinal() { if (store?.ano) imprimir(montarDocumento(store.db, store.anoId)); }
-function imprimirBranco(mostrarAtual) { if (store?.ano) imprimir(montarDocumento(store.db, store.anoId, { modo: 'branco', mostrarAtual })); }
+const AVISO_IMPRESSAO = '🖨️ Abrindo a impressão… Para PDF, escolha “Salvar como PDF”.';
+function imprimirFinal() { if (store?.ano) { toast(AVISO_IMPRESSAO, { tempo: 5000 }); imprimir(montarDocumento(store.db, store.anoId)); } }
+function imprimirBranco(mostrarAtual) { if (store?.ano) { toast(AVISO_IMPRESSAO, { tempo: 5000 }); imprimir(montarDocumento(store.db, store.anoId, { modo: 'branco', mostrarAtual })); } }
 
 function renderStatus() {
   const el = $('#status'); if (!el || !store) return;
@@ -470,7 +474,8 @@ function telaSequencia() {
   const topo = `<div class="seq-topo"><h2 class="titulo" style="margin:0">Decidir em sequência</h2>
     <button class="btn" data-acao="seq-sair">✕ Sair</button></div>
     <div class="cartao"><div style="display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap"><b>${decididas} de ${r.total} decididas</b>
-    <span>${r.fica.length} ficam · ${r.vagas.length} vagas</span></div><div class="barra"><div style="width:${pct}%"></div></div></div>`;
+    <span>${r.fica.length} ficam · ${r.vagas.length} vagas</span></div><div class="barra"><div style="width:${pct}%"></div></div>
+    <div class="seq-aviso" aria-live="polite">${ui.seqAviso ? `<span>${h(ui.seqAviso.msg)}</span>${ui.seqAviso.acao ? `<button class="btn btn-peq" data-acao="seq-desfazer">↶ ${h(ui.seqAviso.acao.rotulo)}</button>` : ''}` : '<span class="dica">Toque em Fica ou Sai. Dá para desfazer aqui.</span>'}</div></div>`;
   if (!l) return `${topo}
     <div class="cartao seq-fim"><p class="seq-grande">✓ Todas as congregações foram decididas.</p>
       <p><b>${r.fica.length}</b> ficam · <b>${r.vagas.length}</b> vagas · <b>${r.novos.length + r.remanejados.length}</b> novos e remanejados</p>
@@ -492,7 +497,7 @@ function telaSequencia() {
       <button class="btn" data-acao="seq-pular">Pular por enquanto →</button>
     </div>
   </div>
-  <p class="dica">${r.aguardando.length} aguardando. Toda decisão tem <b>Desfazer</b> no aviso. Quem sai volta para os disponíveis; o novo dirigente é escolhido depois, em “Ver só as vagas”.</p>`;
+  <p class="dica">${r.aguardando.length} aguardando. Toda decisão tem <b>Desfazer</b> logo abaixo do contador. Quem sai volta para os disponíveis; o novo dirigente é escolhido depois, em “Ver só as vagas”.</p>`;
 }
 
 function cartaoCongregacao(l, num, prev, ano) {
@@ -844,16 +849,28 @@ function salvarLider(input) {
   const p = nome ? pessoaPorNome(store.db, nome) : null;
   const pessoa_id = p?.id || null;
   const nomeFinal = p ? p.nome : nome;
+  const dep = porId(store.db.departamentos, depId || porId(store.db.lideres, id)?.departamento_id)?.nome || 'o departamento';
+  const fora = p ? '' : ' (nome fora do cadastro de obreiros)';
   if (id) {
     const l = porId(store.db.lideres, id);
     if (!l || (l.nome === nomeFinal && (l.pessoa_id || null) === pessoa_id)) return;
-    if (!nome) store.acao({ tipo: 'delete', tabela: 'lideres', id });
-    else store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome: nomeFinal, pessoa_id } });
+    if (!nome) return tirarLider(id);
+    store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome: nomeFinal, pessoa_id } });
+    toast(`Líder de ${dep}: ${nomeFinal}${fora}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome: l.nome, pessoa_id: l.pessoa_id || null } }) } });
   } else if (nome) {
     const ordem = Math.max(0, ...lideresDe(store.db, store.anoId, depId).map(l => l.ordem || 0)) + 1;
     ui.novosLideres.delete(depId);
-    store.acao({ tipo: 'upsert', tabela: 'lideres', linha: { id: uuid(), ano_id: store.anoId, departamento_id: depId, nome: nomeFinal, pessoa_id, ordem } });
+    const novo = uuid();
+    store.acao({ tipo: 'upsert', tabela: 'lideres', linha: { id: novo, ano_id: store.anoId, departamento_id: depId, nome: nomeFinal, pessoa_id, ordem } });
+    toast(`${nomeFinal} agora é líder de ${dep}${fora}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'delete', tabela: 'lideres', id: novo }) } });
   }
+}
+function tirarLider(id) {
+  const l = porId(store.db.lideres, id); if (!l) return;
+  const dep = porId(store.db.departamentos, l.departamento_id)?.nome || 'o departamento';
+  const linha = { id: l.id, ano_id: l.ano_id, departamento_id: l.departamento_id, nome: l.nome, pessoa_id: l.pessoa_id || null, ordem: l.ordem };
+  store.acao({ tipo: 'delete', tabela: 'lideres', id });
+  toast(`${l.nome} saiu de ${dep}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'upsert', tabela: 'lideres', linha }) } });
 }
 conteudo.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.in-lider')) { e.preventDefault(); e.target.blur(); } });
 
@@ -880,8 +897,9 @@ function reordenar(lista, tabela, id, delta) {
 const ACOES = {
   'app-instalar': () => abrirInstalar(),
   'app-atualizar': () => verificarAtualizacao(true),
-  'seq-iniciar': () => { ui.seq = true; ui.seqPulados = new Set(); ui.seqAtual = null; fecharSugestoes(); render(); window.scrollTo(0, 0); },
-  'seq-sair': () => { ui.seq = false; render(); window.scrollTo(0, 0); },
+  'seq-desfazer': () => { const a = ui.seqAviso?.acao; ui.seqAviso = null; a?.fn(); render(); },
+  'seq-iniciar': () => { ui.seqAviso = null; limparAvisos(); ui.seq = true; ui.seqPulados = new Set(); ui.seqAtual = null; fecharSugestoes(); render(); window.scrollTo(0, 0); },
+  'seq-sair': () => { ui.seq = false; ui.seqAviso = null; render(); window.scrollTo(0, 0); },
   'seq-fica': t => { decidirFica(t.dataset.cong); render(); },
   'seq-vaga': t => { decidirVaga(t.dataset.cong); render(); },
   'seq-pular': () => { ui.seqPulados.add(ui.seqAtual); const ids = resumo(store.db, store.anoId).linhas.map(l => l.congregacao.id);
@@ -971,7 +989,7 @@ const ACOES = {
   },
   reativar: t => store.acao({ tipo: 'update', tabela: 'pessoas', id: t.dataset.pessoa, patch: { ativo: true } }),
   'lider-mais': t => { ui.novosLideres.add(t.dataset.dep); render(); $(`[data-foco="novo-${t.dataset.dep}"]`)?.focus(); },
-  'lider-remover': t => store.acao({ tipo: 'delete', tabela: 'lideres', id: t.dataset.lider }),
+  'lider-remover': t => tirarLider(t.dataset.lider),
   'dep-editar': () => { ui.editarDeps = !ui.editarDeps; render(); },
   'dep-mover': t => {
     const d = porId(store.db.departamentos, t.dataset.id);
@@ -1022,7 +1040,7 @@ const ACOES = {
   },
   'imprimir-historico': t => {
     const a = porId(store.db.anos, Number(t.dataset.id));
-    imprimir(montarDocumento(store.db, a.id, { lista: a.snapshot }));
+    toast(AVISO_IMPRESSAO, { tempo: 5000 }); imprimir(montarDocumento(store.db, a.id, { lista: a.snapshot }));
   },
   'recomecar-ano': async () => {
     const ano = store.ano;

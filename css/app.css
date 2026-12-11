@@ -517,14 +517,20 @@ body.com-pulpito { overflow: hidden; }
 .seq-cong { min-height: 2.5em; display: flex; align-items: center; justify-content: center; line-height: 1.25; }
 .seq-pessoa { min-height: 2.6em; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .3rem; line-height: 1.3; }
 
-/* avisos (Desfazer) no alto da tela: não cobrem os botões de decidir nem a barra de abas */
-.toasts { top: calc(64px + env(safe-area-inset-top)); bottom: auto; }
-@media (min-width: 600px) { .toasts { top: 136px; bottom: auto; } }
-@media (min-width: 900px) { .toasts { top: 72px; } }
-@keyframes desce { from { opacity: 0; transform: translateY(-8px); } }
-.toast { animation: desce .2s ease; }
+/* aviso (Desfazer): um só, embaixo — no celular logo acima das abas, no tablet/computador no canto.
+   Enquanto aparece, a página ganha espaço embaixo para nada ficar escondido atrás dele. */
+.toasts { top: auto; bottom: calc(74px + env(safe-area-inset-bottom)); }
+.toast { padding: .5rem .7rem; font-size: .92rem; }
+.toast button { min-height: 40px; }
+body.com-aviso .conteudo { padding-bottom: 170px; }
+@media (min-width: 600px) { .toasts { top: auto; bottom: 16px; right: 1rem; left: auto; transform: none; width: min(420px, calc(100% - 2rem)); } }
 /* celular: as seis abas sempre cabem (nomes longos encurtam em telas estreitas) */
 .abas .rot-curto { display: none; }
 @media (max-width: 599px) { .abas { grid-template-columns: repeat(6, minmax(0, 1fr)); } .abas button { min-width: 0; } }
 @media (max-width: 439px) { .abas .rot-longo { display: none; } .abas .rot-curto { display: inline; } .abas button { font-size: .7rem; } }
 @media (max-width: 359px) { .abas button { font-size: .62rem; padding-left: 0; padding-right: 0; } }
+/* sequência: aviso com Desfazer dentro do cartão do contador (altura reservada: nada pula de lugar) */
+.seq-aviso { display: flex; align-items: center; justify-content: space-between; gap: .3rem .6rem; flex-wrap: wrap; min-height: 2.9rem; margin-top: .55rem; font-size: .95rem; }
+.seq-aviso .btn { flex: none; }
+.seq-aviso { flex-wrap: nowrap; font-size: .88rem; line-height: 1.25; }
+.seq-aviso > span { min-width: 0; }
