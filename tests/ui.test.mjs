@@ -105,8 +105,12 @@ await teste('autocomplete: busca sem acento, mostra cargo e onde aguarda decisã
   await pc.screenshot({ path: SAIDA + '02-autocomplete-celular.png' });
 });
 
-await teste('escolher quem aguardava decisão: vai remanejado e a congregação dele fica vaga', async () => {
+await teste('escolher quem aguardava decisão: pergunta antes, vai remanejado e a congregação dele fica vaga', async () => {
   await pc.keyboard.press('Enter');
+  await pc.waitForSelector('#dialogo[open]');
+  const pergunta = await pc.locator('#dialogo').innerText();
+  assert.ok(pergunta.includes('Congregação Maranata') && pergunta.includes('fica vaga'), pergunta);
+  await pc.click('#dialogo button[value=ok]');
   await temToast(pc, 'Congregação Maranata ficou vaga');
   await pc.waitForTimeout(200);
   assert.ok((await destino(pc, 'Congregação Boa Esperança')).includes('Remanejado de Congregação Maranata'));

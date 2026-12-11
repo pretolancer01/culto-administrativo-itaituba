@@ -369,7 +369,7 @@ function telaDirigentes() {
   return `
   <h2 class="titulo">Dirigentes de ${ano.ano} <small class="dica">${r.comDirigente.length} de ${r.total} definidos</small></h2>
   <p class="dica" style="margin-top:0">Só consulta: mostra quem ficou à frente de cada congregação em ${ano.ano}. Para alterar, use a aba Congregações.</p>
-  <button class="btn btn-primario btn-sequencia" data-acao="pulpito">📖 Modo púlpito: ler em letra grande, um por vez</button>
+  <button class="btn btn-primario btn-sequencia" data-acao="pulpito" data-inicio="congregacoes">📖 Modo púlpito: ler em letra grande, um por vez</button>
   <div class="chips" style="margin-bottom:.6rem">${filtros.map(([k, v]) => `<button class="chip ${so === k ? 'ativo' : ''}" data-dir-filtro="${k}">${v}</button>`).join('')}</div>
   ${linhas.length ? `<div class="colunas colunas-dir">${corpo}</div>` : '<p class="vazio">Nenhuma congregação neste filtro.</p>'}`;
 }
@@ -613,7 +613,7 @@ function moverSel(d) {
   $$('li', ac.ul)[ac.sel]?.scrollIntoView({ block: 'nearest' });
 }
 
-function escolher(input, item) {
+async function escolher(input, item) {
   const congId = input.dataset.cong;
   fecharSugestoes();
   if (!item) return;
@@ -621,6 +621,15 @@ function escolher(input, item) {
   const nome = item.tipo === 'pessoa' ? item.pessoa.nome : item.nome;
   input.value = '';
   input.blur();
+  // quem já está (ou aguarda decisão) em outra congregação: pergunta antes de deixar aquela vaga
+  const outra = item.jaEm || item.aguardaEm;
+  if (outra) {
+    const aqui = porId(store.db.congregacoes, congId)?.nome;
+    const ok = await dialogo({ titulo: 'Mover dirigente?', ok: 'Mover e deixar vaga', corpo:
+      `<p><b>${h(nomeComCargo(item.pessoa))}</b> ${item.jaEm ? 'já está' : 'aguarda decisão'} em <b>${h(outra.nome)}</b>.</p>
+       <p>Se mover para <b>${h(aqui)}</b>, a <b>${h(outra.nome)}</b> fica vaga.</p>` }).then(r => r !== null);
+    if (!ok) return;
+  }
   definirDirigente(congId, nome, pessoaId);
   // passa para a próxima vaga (agiliza a digitação no computador)
   requestAnimationFrame(() => {
@@ -1026,7 +1035,7 @@ const ACOES = {
   'cong-reativar': t => store.acao({ tipo: 'update', tabela: 'congregacoes', id: t.dataset.id, patch: { ativa: true } }),
   'imprimir-final': () => imprimirFinal(),
   'imprimir-branco': () => imprimirBranco($('#mostrar-atual')?.checked),
-  pulpito: () => abrirPulpito(),
+  pulpito: t => abrirPulpito(t.dataset.inicio),
   'anotar': async t => {
     const al = alocacao(store.db, store.anoId, t.dataset.cong);
     const c = porId(store.db.congregacoes, t.dataset.cong);
@@ -1486,9 +1495,11 @@ function desenharPulpito() {
       <button data-pulpito="1" ${i === itens.length - 1 ? 'disabled' : ''}>Próximo ▶</button>
     </div>`;
 }
-function abrirPulpito() {
+function abrirPulpito(inicio) {
   if (!store?.ano) return;
   pulpito.itens = itensPulpito(); pulpito.i = 0;
+  // aberto pela aba Dirigentes: começa na 1ª congregação (dá para voltar à Diretoria com "Anterior")
+  if (inicio === 'congregacoes') pulpito.i = Math.max(0, pulpito.itens.findIndex(x => x.secao.startsWith('Dirigentes das Congregações')));
   const el = $('#pulpito'); el.hidden = false; document.body.classList.add('com-pulpito');
   desenharPulpito();
   el.requestFullscreen?.().catch(() => {});
