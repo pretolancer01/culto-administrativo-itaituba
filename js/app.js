@@ -838,7 +838,7 @@ function telaDepartamentos() {
             <button class="btn btn-icone btn-peq" data-acao="dep-mover" data-id="${d.id}" data-d="1" ${i === deps.length - 1 ? 'disabled' : ''} title="Descer">↓</button>
             <button class="btn btn-icone btn-peq btn-perigo" data-acao="dep-remover" data-id="${d.id}" title="Remover">🗑</button>
           </span></div>
-        <label style="display:flex;align-items:center;gap:.4rem;color:var(--tinta)"><input type="checkbox" style="width:auto;min-height:0" data-campo="dep-pendente" data-id="${d.id}" ${d.pendente ? 'checked' : ''}> Item pendente (a confirmar)</label>
+        <label style="display:flex;align-items:center;gap:.4rem;color:var(--tinta)"><input type="checkbox" style="width:1.3rem;height:1.3rem;min-height:0;flex:none" data-campo="dep-pendente" data-id="${d.id}" ${d.pendente ? 'checked' : ''}> Item pendente (a confirmar)</label>
         <input data-campo="dep-obs" data-id="${d.id}" value="${h(d.observacao || '')}" placeholder="Observação (ex.: composição a confirmar)">
       </div>`;
       if (trava) return `<div class="dep">
@@ -869,7 +869,7 @@ function telaDepartamentos() {
   ${trava ? '' : '<p class="dica">Digite o nome do líder: a lista sugere os obreiros cadastrados (o cargo sai no documento). Use “Adicionar líder” quando houver mais de um.</p>'}
   ${lista}
   <div class="colunas colunas-3">
-    ${TIPOS_DEP.map(([t, titulo]) => `<div>${bloco(t, titulo)}</div>`).join('')}
+    ${TIPOS_DEP.map(([t, titulo]) => `<div>${bloco(t, titulo)}${t === 'diretoria' && !trava ? '<button class="btn btn-peq" data-acao="vice-adicionar" style="margin-top:.4rem">＋ Vice-presidente</button>' : ''}</div>`).join('')}
   </div>`;
 }
 
@@ -904,6 +904,21 @@ function tirarLider(id) {
   toast(`${l.nome} saiu de ${dep}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'upsert', tabela: 'lideres', linha }) } });
 }
 conteudo.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.in-lider')) { e.preventDefault(); e.target.blur(); } });
+// nome digitado igual ao do cadastro: puxa o nome completo e grava na hora (sem precisar de Enter)
+conteudo.addEventListener('input', e => {
+  const i = e.target;
+  if (!(i.matches('.in-lider') || i.matches('.in-dirigente')) || bloqueado() || leitura()) return;
+  const texto = limparNome(i.value);
+  if (texto.length < 5) return;
+  const p = pessoaPorNome(store.db, texto);
+  if (!p || p.ativo === false) return;
+  // só puxa se nenhum outro cadastro começa com esse texto (ex.: "Ana" não puxa "Ana Paula" sem querer)
+  const achados = store.db.pessoas.filter(x => x.ativo !== false && normalizar(x.nome).startsWith(normalizar(texto)));
+  if (achados.length > 1) return;
+  i.value = p.nome;
+  if (i.matches('.in-lider')) i.blur();
+  else { const it = sugestoes(store.db, store.anoId, p.nome).find(s => s.pessoa.id === p.id); if (it && !it.jaEm && !it.aguardaEm) escolher(i, { tipo: 'pessoa', pessoa: p }); }
+});
 
 function salvarCampo(t) {
   const id = t.dataset.id;
@@ -1003,7 +1018,7 @@ const ACOES = {
       <p class="dica" style="margin:.1rem 0 .4rem">Aqui é só para corrigir o cadastro. Promoção no culto: use <b>⬆ Promover</b> (fica registrada).</p>
       <label>Congrega em <select name="congregacao_id">${opcoesCongregacao(p.congregacao_id)}</select></label>
       <label>Observação <input name="obs" value="${h(p.observacao || '')}"></label>
-      ${alocado ? '' : '<label style="display:flex;gap:.4rem;align-items:center;color:var(--tinta)"><input type="checkbox" name="retirar" style="width:auto;min-height:0"> Retirar da lista (não aparece mais nas sugestões)</label>'}` });
+      ${alocado ? '' : '<label style="display:flex;gap:.4rem;align-items:center;color:var(--tinta)"><input type="checkbox" name="retirar" style="width:1.3rem;height:1.3rem;min-height:0;flex:none"> Retirar da lista (não aparece mais nas sugestões)</label>'}` });
     if (!r) return;
     const patch = {};
     if (limparNome(r.nome) !== p.nome) patch.nome = limparNome(r.nome);
@@ -1031,6 +1046,23 @@ const ACOES = {
     const d = porId(store.db.departamentos, t.dataset.id);
     if (await confirmar('Remover departamento', `Remover “${d.nome}”? Os anos já fechados continuam com o histórico.`, 'Remover', true))
       store.acao({ tipo: 'update', tabela: 'departamentos', id: d.id, patch: { ativo: false } });
+  },
+  'vice-adicionar': () => {
+    const deps = departamentosAtivos(store.db, 'diretoria');
+    const numeroDe = d => { const m = /^(\d+)º/.exec(d.nome); return m ? Number(m[1]) : 0; };
+    const vices = deps.filter(d => /vice/i.test(d.nome));
+    const prox = Math.max(vices.length, ...vices.map(numeroDe)) + 1;
+    const nome = `${prox}º Vice-Presidente`;
+    const ultimo = vices.length ? deps.indexOf(vices[vices.length - 1]) : deps.length - 1;
+    const nova = [...deps.slice(0, ultimo + 1), { id: uuid(), nome }, ...deps.slice(ultimo + 1)];
+    const antes = deps.map(d => ({ id: d.id, ordem: d.ordem }));
+    const id = nova.find(d => d.nome === nome).id;
+    store.acao({ tipo: 'upsert', tabela: 'departamentos', linha: { id, nome, tipo: 'diretoria', ordem: ultimo + 2, ativo: true, pendente: false } });
+    nova.forEach((d, i) => { if (d.id === id) return; const velha = deps.find(x => x.id === d.id); if (velha && velha.ordem !== i + 1) store.acao({ tipo: 'update', tabela: 'departamentos', id: d.id, patch: { ordem: i + 1 } }); });
+    toast(`${nome} criado. Escolha quem é o líder logo abaixo.`, { acao: { rotulo: 'Desfazer', fn: () => {
+      store.acao({ tipo: 'update', tabela: 'departamentos', id, patch: { ativo: false } });
+      for (const a of antes) { const d = porId(store.db.departamentos, a.id); if (d && d.ordem !== a.ordem) store.acao({ tipo: 'update', tabela: 'departamentos', id: a.id, patch: { ordem: a.ordem } }); }
+    } } });
   },
   'dep-adicionar': async t => {
     const r = await dialogo({ titulo: 'Novo departamento', corpo: '<label>Nome <input name="nome" required></label>' });
@@ -1286,7 +1318,7 @@ function cartaoImprimir() {
         <button class="btn btn-primario" data-acao="imprimir-final">Documento final (púlpito)</button>
         <button class="btn" data-acao="imprimir-branco">Folha em branco (reunião)</button>
       </div>
-      <label style="display:flex;gap:.4rem;align-items:center;color:var(--tinta)"><input type="checkbox" id="mostrar-atual" checked style="width:auto;min-height:0"> Na folha em branco, mostrar o dirigente atual em letra pequena</label>
+      <label style="display:flex;gap:.4rem;align-items:center;color:var(--tinta)"><input type="checkbox" id="mostrar-atual" checked style="width:1.3rem;height:1.3rem;min-height:0;flex:none"> Na folha em branco, mostrar o dirigente atual em letra pequena</label>
       <p class="dica">Para gerar PDF, na janela de impressão escolha “Salvar como PDF”. No celular: Compartilhar → Imprimir.</p>
     </div>`;
 }

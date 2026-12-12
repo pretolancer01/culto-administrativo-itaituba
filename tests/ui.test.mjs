@@ -448,6 +448,28 @@ await teste('recomeçar o ano: pede confirmação escrita, faz backup e volta tu
   assert.equal(await pc.locator('.dir-linha:not(.sem)').count(), 0);
 });
 
+await teste('diretoria: "＋ Vice-presidente" cria o próximo número logo depois do último', async () => {
+  await pc.click('[data-aba=departamentos]');
+  const vices = () => pc.evaluate(() => [...document.querySelectorAll('.dep .dep-nome')].map(e => e.textContent.trim()));
+  await pc.click('[data-acao=vice-adicionar]');
+  await pc.waitForFunction(() => [...document.querySelectorAll('.dep .dep-nome')].some(e => e.textContent.trim() === '3º Vice-Presidente'));
+  await pc.click('[data-acao=vice-adicionar]');
+  await pc.waitForFunction(() => [...document.querySelectorAll('.dep .dep-nome')].some(e => e.textContent.trim() === '4º Vice-Presidente'));
+  const nomes = await vices();
+  const i2 = nomes.indexOf('2º Vice-Presidente');
+  assert.equal(nomes[i2 + 1], '3º Vice-Presidente', `o 3º vem logo depois do 2º: ${nomes.join(' | ')}`);
+  assert.equal(nomes[i2 + 2], '4º Vice-Presidente', `o 4º vem logo depois do 3º: ${nomes.join(' | ')}`);
+});
+
+await teste('líder: nome igual ao do cadastro é puxado sozinho, sem Enter', async () => {
+  await pc.click('[data-aba=departamentos]');
+  const nomeCad = await pc.evaluate(() => JSON.parse(localStorage.getItem('demo-servidor')).db.pessoas.find(x => x.nome.length >= 8 && x.ativo !== false).nome);
+  const campo = pc.locator('.in-lider').last();
+  await campo.click(); await campo.fill(nomeCad); await pc.waitForTimeout(500);
+  const achou = await pc.evaluate(n => { const s = JSON.parse(localStorage.getItem('demo-servidor')); return s.db.lideres.some(l => l.pessoa_id && s.db.pessoas.find(x => x.id === l.pessoa_id)?.nome === n); }, nomeCad);
+  assert.ok(achou, 'o líder ficou vinculado ao cadastro sem apertar Enter');
+});
+
 await teste('decidir em sequência: uma por vez (Fica / Sai), pular, e no fim ver só as vagas', async () => {
   await pc.click('[data-aba=congregacoes]');
   await pc.click('[data-acao=seq-iniciar]');
