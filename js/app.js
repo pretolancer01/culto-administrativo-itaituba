@@ -916,7 +916,8 @@ conteudo.addEventListener('input', e => {
   const achados = store.db.pessoas.filter(x => x.ativo !== false && normalizar(x.nome).startsWith(normalizar(texto)));
   if (achados.length > 1) return;
   i.value = p.nome;
-  if (i.matches('.in-lider')) i.blur();
+  // o nome fica completo aqui; a gravação segue o caminho normal (Enter ou sair do campo), sem salvar duas vezes
+  if (i.matches('.in-lider')) return;
   else { const it = sugestoes(store.db, store.anoId, p.nome).find(s => s.pessoa.id === p.id); if (it && !it.jaEm && !it.aguardaEm) escolher(i, { tipo: 'pessoa', pessoa: p }); }
 });
 

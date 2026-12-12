@@ -461,13 +461,15 @@ await teste('diretoria: "＋ Vice-presidente" cria o próximo número logo depoi
   assert.equal(nomes[i2 + 2], '4º Vice-Presidente', `o 4º vem logo depois do 3º: ${nomes.join(' | ')}`);
 });
 
-await teste('líder: nome igual ao do cadastro é puxado sozinho, sem Enter', async () => {
+await teste('líder: nome digitado sem a grafia do cadastro é completado com o nome certo e vinculado ao sair do campo', async () => {
   await pc.click('[data-aba=departamentos]');
   const nomeCad = await pc.evaluate(() => JSON.parse(localStorage.getItem('demo-servidor')).db.pessoas.find(x => x.nome.length >= 8 && x.ativo !== false).nome);
   const campo = pc.locator('.in-lider').last();
-  await campo.click(); await campo.fill(nomeCad); await pc.waitForTimeout(500);
+  await campo.click(); await campo.fill(nomeCad.toLowerCase()); await pc.waitForTimeout(200);
+  assert.equal(await campo.inputValue(), nomeCad, 'o nome foi completado com a grafia do cadastro');
+  await pc.keyboard.press('Enter'); await pc.waitForTimeout(500);
   const achou = await pc.evaluate(n => { const s = JSON.parse(localStorage.getItem('demo-servidor')); return s.db.lideres.some(l => l.pessoa_id && s.db.pessoas.find(x => x.id === l.pessoa_id)?.nome === n); }, nomeCad);
-  assert.ok(achou, 'o líder ficou vinculado ao cadastro sem apertar Enter');
+  assert.ok(achou, 'ficou vinculado ao cadastro');
 });
 
 await teste('decidir em sequência: uma por vez (Fica / Sai), pular, e no fim ver só as vagas', async () => {
