@@ -2,7 +2,7 @@
 // Uso: npm run test:ui   (gera capturas e PDFs em test-results/)
 // No Windows, aponte para o Chrome instalado: set CHROME=C:\Program Files\Google\Chrome\Application\chrome.exe
 import { chromium } from 'playwright';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { iniciarServidor } from './servidor.mjs';
@@ -393,6 +393,25 @@ await teste('folha em branco mostra o dirigente atual (do ano anterior)', async 
   await pc.emulateMedia({ media: 'print' });
   await pc.pdf({ path: SAIDA + 'folha-em-branco.pdf', format: 'A4', printBackground: true, preferCSSPageSize: true });
   await pc.emulateMedia({ media: 'screen' });
+});
+
+await teste('arquivo dos dirigentes (Word): só congregações, sem telefones', async () => {
+  await pc.click('[data-aba=mais]');
+  const [baixado] = await Promise.all([pc.waitForEvent('download'), pc.click('[data-acao=baixar-dirigentes]')]);
+  assert.match(baixado.suggestedFilename(), /^Dirigentes - Culto Administrativo .*\.doc$/);
+  const arq = await baixado.path();
+  const doc = readFileSync(arq, 'utf8');
+  assert.ok(doc.includes('Boa Esperança') && doc.includes('atual: Pb. Benedito Alves'), 'congregação e dirigente anterior');
+  assert.ok(doc.includes('ÁREA 01') && doc.includes('Folha de anotações'), 'áreas e título do timbrado');
+  assert.ok(!/\b9\d \d{4}-\d{4}\b/.test(doc), 'sem telefones');
+  assert.ok(!doc.includes('ÁREA 01') || doc.includes('Dirigentes das Congregações'), 'o arquivo de dirigentes traz as congregações');
+  for (const [acao, nome, marca] of [['baixar-departamentos', /^Departamentos - Culto Administrativo .*\.doc$/, 'Diretoria Geral'], ['baixar-templo', /^Templo Central - Culto Administrativo .*\.doc$/, 'Templo Central — Departamentos Locais']]) {
+    const [outro] = await Promise.all([pc.waitForEvent('download'), pc.click(`[data-acao=${acao}]`)]);
+    assert.match(outro.suggestedFilename(), nome);
+    const txt = readFileSync(await outro.path(), 'utf8');
+    assert.ok(txt.includes(marca), `${acao} traz ${marca}`);
+    assert.ok(!txt.includes('Dirigentes das Congregações'), `${acao} não traz as congregações`);
+  }
 });
 
 await teste('cancelar o acesso tira o pastor na hora', async () => {

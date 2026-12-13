@@ -1,7 +1,7 @@
 import { Store } from './store.js';
 import { criarBackendSupabase } from './backend-supabase.js';
 import { criarBackendDemo } from './backend-demo.js';
-import { montarDocumento, imprimir, dataPorExtenso } from './print.js';
+import { montarDocumento, montarPlanilhaWord, PARTES_PLANILHA, imprimir, dataPorExtenso } from './print.js';
 import { nativo, infoApp, corpoInstalar, instalarNoNavegador, procurarAtualizacao, baixarAtualizacao, salvarNoApp, LINK } from './nativo.js';
 import {
   SITUACOES, CARGOS, sigla, nomeComCargo, nomeLider, normalizar, limparNome, uuid, porId, congregacoesAtivas,
@@ -244,6 +244,24 @@ window.addEventListener('beforeprint', () => {
 const AVISO_IMPRESSAO = '🖨️ Abrindo a impressão… Para PDF, escolha “Salvar como PDF”.';
 function imprimirFinal() { if (store?.ano) { toast(AVISO_IMPRESSAO, { tempo: 5000 }); imprimir(montarDocumento(store.db, store.anoId)); } }
 function imprimirBranco(mostrarAtual) { if (store?.ano) { toast(AVISO_IMPRESSAO, { tempo: 5000 }); imprimir(montarDocumento(store.db, store.anoId, { modo: 'branco', mostrarAtual })); } }
+
+// Logo do timbrado em data URL (o arquivo .doc precisa levar a imagem dentro dele)
+async function logoEmDataUrl() {
+  const fonte = store?.db?.configuracoes?.logo;
+  if (fonte) return fonte;
+  try {
+    const blob = await (await fetch('img/logo.png')).blob();
+    return await new Promise((ok, falha) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = falha; r.readAsDataURL(blob); });
+  } catch { return ''; }
+}
+async function baixarPlanilha(parte) {
+  if (!store?.ano) return;
+  const logo = await logoEmDataUrl();
+  const html = montarPlanilhaWord(store.db, store.anoId, { parte, mostrarAtual: !!$('#mostrar-atual')?.checked, logo });
+  const nomes = { dirigentes: 'Dirigentes', departamentos: 'Departamentos', templo: 'Templo Central' };
+  baixar(`${nomes[parte]} - Culto Administrativo ${store.ano.ano}.doc`, '\ufeff' + html, 'application/msword');
+  toast(`Arquivo de ${nomes[parte].toLowerCase()} baixado. Abra no Word ou no LibreOffice para imprimir.`, { tempo: 5000 });
+}
 
 function renderStatus() {
   const el = $('#status'); if (!el || !store) return;
@@ -1091,6 +1109,9 @@ const ACOES = {
   'cong-reativar': t => store.acao({ tipo: 'update', tabela: 'congregacoes', id: t.dataset.id, patch: { ativa: true } }),
   'imprimir-final': () => imprimirFinal(),
   'imprimir-branco': () => imprimirBranco($('#mostrar-atual')?.checked),
+  'baixar-dirigentes': () => baixarPlanilha('dirigentes'),
+  'baixar-departamentos': () => baixarPlanilha('departamentos'),
+  'baixar-templo': () => baixarPlanilha('templo'),
   pulpito: t => abrirPulpito(t.dataset.inicio),
   'anotar': async t => {
     const al = alocacao(store.db, store.anoId, t.dataset.cong);
@@ -1318,6 +1339,9 @@ function cartaoImprimir() {
         <button class="btn btn-primario" data-acao="pulpito">📖 Modo púlpito (ler no tablet)</button>
         <button class="btn btn-primario" data-acao="imprimir-final">Documento final (púlpito)</button>
         <button class="btn" data-acao="imprimir-branco">Folha em branco (reunião)</button>
+        <button class="btn" data-acao="baixar-dirigentes">⬇️ Arquivo dos dirigentes (Word)</button>
+        <button class="btn" data-acao="baixar-departamentos">⬇️ Arquivo dos departamentos (Word)</button>
+        <button class="btn" data-acao="baixar-templo">⬇️ Arquivo do Templo Central (Word)</button>
       </div>
       <label style="display:flex;gap:.4rem;align-items:center;color:var(--tinta)"><input type="checkbox" id="mostrar-atual" checked style="width:1.3rem;height:1.3rem;min-height:0;flex:none"> Na folha em branco, mostrar o dirigente atual em letra pequena</label>
       <p class="dica">Para gerar PDF, na janela de impressão escolha “Salvar como PDF”. No celular: Compartilhar → Imprimir.</p>
