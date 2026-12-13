@@ -404,7 +404,7 @@ await teste('arquivo dos dirigentes (Word): só congregações, sem telefones', 
   assert.ok(doc.includes('Boa Esperança') && doc.includes('atual: Pb. Benedito Alves'), 'congregação e dirigente anterior');
   assert.ok(doc.includes('ÁREA 01') && doc.includes('Folha de anotações'), 'áreas e título do timbrado');
   assert.ok(!/\b9\d \d{4}-\d{4}\b/.test(doc), 'sem telefones');
-  assert.ok(!doc.includes('ÁREA 01') || doc.includes('Dirigentes das Congregações'), 'o arquivo de dirigentes traz as congregações');
+  assert.ok(doc.includes('DIRIGENTES DAS CONGREGAÇÕES') && doc.includes('ÁREA 01'), 'o arquivo de dirigentes traz as congregações');
   for (const [acao, nome, marca] of [['baixar-departamentos', /^Departamentos - Culto Administrativo .*\.doc$/, 'Diretoria Geral'], ['baixar-templo', /^Templo Central - Culto Administrativo .*\.doc$/, 'Templo Central — Departamentos Locais']]) {
     const [outro] = await Promise.all([pc.waitForEvent('download'), pc.click(`[data-acao=${acao}]`)]);
     assert.match(outro.suggestedFilename(), nome);

@@ -114,85 +114,110 @@ export function montarDocumento(db, anoId, { modo = 'final', mostrarAtual = true
   </article>`;
 }
 
-// Planilha para baixar (arquivo .doc, abre no Word/LibreOffice): a folha em branco da reunião,
-// no mesmo timbrado, com a ordem dos documentos oficiais (áreas numeradas, Diretoria, departamentos).
-// Usa tabelas e estilos embutidos para o Word respeitar o layout. Sem telefones nem endereços.
+// Planilha para baixar (arquivo .doc, abre no Word/LibreOffice) e para imprimir em PDF.
+// Segue o layout dos documentos oficiais: Arial, grade preta, cada área com a sua cor
+// (Área 01 verde, 02 amarela, 03 azul, 04 vermelha, 05 laranja, 06 roxa), sede da área
+// em destaque. Com `preenchida`, a coluna do dirigente traz quem está em vigor (lista atual).
+// Sem telefones nem endereços.
 export const PARTES_PLANILHA = {
   dirigentes: 'Dirigentes das Congregações',
-  departamentos: 'Departamentos',
+  departamentos: 'Diretoria e Departamentos',
   templo: 'Templo Central — Departamentos Locais',
 };
+const COR_AREA = { 'Área 01': '92D050', 'Área 02': 'FFFF00', 'Área 03': '00B0F0', 'Área 04': 'EE0000', 'Área 05': 'F79646', 'Área 06': '8064A2' };
+const TITULO_PARTE = {
+  dirigentes: 'DIRIGENTES DAS CONGREGAÇÕES E SUAS RESPECTIVAS ÁREAS',
+  departamentos: 'DIRETORIA GERAL E DEPARTAMENTOS',
+  templo: 'DEPARTAMENTOS LOCAIS DO TEMPLO CENTRAL',
+};
 
-export function montarPlanilhaWord(db, anoId, { parte = 'dirigentes', mostrarAtual = true, logo = '' } = {}) {
+export function montarPlanilhaWord(db, anoId, { parte = 'dirigentes', mostrarAtual = true, preenchida = false, logo = '', lista = null } = {}) {
   const cfg = db.configuracoes || {};
-  const lista = listaFinal(db, anoId);
+  lista = lista || listaFinal(db, anoId);
   const prev = anoId != null ? anoAnterior(db, anoId) : null;
   const congAtuais = new Map(congregacoesAtivas(db).map(c => {
     const d = dirigenteAnterior(db, anoId, c.id);
     return [c.nome, (prev ? nomeNoAno(db, d, prev.id) : nomeComCargo(d)) || ''];
   }));
   const depAtuais = prev ? new Map(departamentosAtivos(db).map(d => [d.nome, lideresDe(db, prev.id, d.id).map(l => nomeLider(db, l))])) : new Map();
-  const atual = t => mostrarAtual && t ? `<br><span style="font-size:8pt;color:#777">atual: ${esc(t)}</span>` : '';
+  // folha em branco: o dirigente do ano anterior aparece em letra pequena (se marcado)
+  const anterior = t => (!preenchida && mostrarAtual && t) ? `<br><span class="ant">atual: ${esc(t)}</span>` : '';
+  const valorCongreg = c => preenchida ? esc(c.dirigente || '') : anterior(congAtuais.get(c.nome));
+  const valorDep = d => preenchida ? (d.lideres || []).map(esc).join('<br>') : anterior((depAtuais.get(d.nome) || []).join(' e '));
 
-  // uma linha em branco para escrever (a borda de baixo da célula é a linha)
-  const linhaDep = (nome, ant) => `<tr><td class="num">&nbsp;</td><td class="rot">${esc(nome)}</td><td class="vaga">${atual(ant)}&nbsp;</td></tr>`;
+  const dep = (d) => `<tr><td class="rot">${esc(d.nome)}</td><td class="vaga">${valorDep(d)}&nbsp;</td></tr>`;
   const secaoDep = (titulo, deps) => !deps.length ? '' : `
-    <tr><td colspan="3" class="sec">${esc(titulo)}</td></tr>
-    ${deps.map(d => linhaDep(d.nome, (depAtuais.get(d.nome) || []).join(' e '))).join('')}`;
+    <tr><td colspan="2" class="faixa">${esc(titulo)}</td></tr>
+    ${deps.map(dep).join('')}`;
+  const tabelaDep = (titulo, deps) => deps.length ? `<table class="tab">
+    <colgroup><col style="width:44%"><col style="width:56%"></colgroup>
+    <tr class="cab"><td>DEPARTAMENTO</td><td>${preenchida ? 'EM VIGOR' : 'ANOTAÇÃO'}</td></tr>
+    ${secaoDep(titulo, deps)}</table>` : '';
 
-  // congregações agrupadas por área, numeradas em sequência (01, 02, …) como no documento oficial
-  let n = 0, corpoCongs = '';
-  const congs = lista.congregacoes;
-  const grupos = new Map();
-  for (const c of congs) { const k = c.area || 'Sem área definida'; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c); }
-  const chaves = [...grupos.keys()].sort((a, b) =>
-    (a === 'Sem área definida') - (b === 'Sem área definida') || a.localeCompare(b, 'pt-BR', { numeric: true }));
-  for (const k of chaves) {
-    corpoCongs += `<tr><td colspan="3" class="area">${esc(k.toUpperCase())}</td></tr>`;
-    for (const c of grupos.get(k)) {
-      n++;
-      corpoCongs += `<tr><td class="num">${String(n).padStart(2, '0')}</td><td class="rot">${esc(c.nome)}</td>
-        <td class="vaga">${atual(congAtuais.get(c.nome))}&nbsp;</td></tr>`;
-    }
-  }
-
-  const tabela = (miolo, colunas) => miolo ? `<table class="tab">${colunas}${miolo}</table>` : '';
-  const cols = `<col style="width:9%"><col style="width:41%"><col style="width:50%">`;
   const agora = new Date();
-  const titulo = esc(cfg.titulo_documento || 'Culto Administrativo');
+  const ano = lista.ano ?? '';
+  const data = dataPorExtenso(lista.data_culto);
+  const titulo = esc(TITULO_PARTE[parte] || '') + (ano ? ` – ${ano}` : '');
+  const subtitulo = preenchida ? 'Lista atual (em vigor)' : 'Folha de anotações';
+
+  let corpo = '';
+  if (parte === 'dirigentes') {
+    // congregações por área: faixa colorida com a sede (primeira congregação da área)
+    const grupos = new Map();
+    for (const c of lista.congregacoes) { const k = c.area || 'Sem área definida'; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(c); }
+    const chaves = [...grupos.keys()].sort((x, y) => (x === 'Sem área definida') - (y === 'Sem área definida') || x.localeCompare(y, 'pt-BR', { numeric: true }));
+    let n = 0, linhas = '';
+    for (const k of chaves) {
+      const cor = COR_AREA[k] || 'D9D9D9';
+      const sede = grupos.get(k)[0]?.nome || '';
+      linhas += `<tr><td colspan="3" class="area" style="background:#${cor}">${esc(k.toUpperCase())}${sede ? ` &nbsp;·&nbsp; SEDE DA ÁREA: ${esc(sede)}` : ''}</td></tr>`;
+      for (const c of grupos.get(k)) {
+        n++;
+        linhas += `<tr><td class="num">${String(n).padStart(2, '0')}</td><td class="rot">${esc(c.nome)}</td><td class="vaga">${valorCongreg(c)}&nbsp;</td></tr>`;
+      }
+    }
+    corpo = `<table class="tab"><colgroup><col style="width:9%"><col style="width:41%"><col style="width:50%"></colgroup>
+      <tr class="cab"><td>Nº</td><td>CONGREGAÇÃO</td><td>${preenchida ? 'DIRIGENTE' : 'DIRIGENTE (anotar)'}</td></tr>${linhas}</table>`;
+  } else if (parte === 'departamentos') {
+    corpo = tabelaDep('Diretoria Geral', lista.departamentos.filter(d => d.tipo === 'diretoria'))
+      + tabelaDep('Área Administrativa', lista.departamentos.filter(d => d.tipo === 'administrativa'))
+      + tabelaDep('Departamentos Gerais', lista.departamentos.filter(d => d.tipo === 'geral'));
+  } else {
+    corpo = tabelaDep('Templo Central — Departamentos Locais', lista.departamentos.filter(d => d.tipo === 'local'));
+  }
 
   return `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
-<head><meta charset="utf-8"><title>${titulo} — folha em branco</title>
+<head><meta charset="utf-8"><title>${titulo} — ${esc(subtitulo)}</title>
 <style>
-  @page WordSection1 { size: 21cm 29.7cm; margin: 1.6cm 1.6cm 1.6cm 1.6cm; }
+  @page WordSection1 { size: 21cm 29.7cm; margin: 1.5cm 1.5cm 1.5cm 1.5cm; }
   div.WordSection1 { page: WordSection1; }
-  body { font-family: Georgia, "Times New Roman", serif; color: #111; font-size: 12pt; }
-  table.tab { width: 100%; border-collapse: collapse; }
-  table.tab td { padding: 3pt 4pt 1pt; border-bottom: 1px solid #777; vertical-align: bottom; }
-  td.num { text-align: right; color: #555; width: 9%; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #000; font-size: 11pt; }
+  table.tab { width: 100%; border-collapse: collapse; margin-bottom: 8pt; }
+  table.tab td { border: 1px solid #000; padding: 3pt 5pt; vertical-align: middle; font-size: 11pt; }
+  table.tab tr.cab td { background: #D9D9D9; font-weight: bold; font-size: 10pt; }
+  td.num { text-align: center; width: 9%; }
   td.rot { font-weight: bold; }
-  td.vaga { height: 22pt; color: #111; }
-  td.sec { background: #784301; color: #ffffff; font-weight: bold; text-transform: uppercase; letter-spacing: .06em; padding: 4pt 8pt; border: none; }
-  td.area { background: #f3e6cc; color: #784301; font-weight: bold; text-transform: uppercase; padding: 4pt 8pt; border: none; }
-  h1 { font-size: 22pt; color: #784301; text-align: center; letter-spacing: .08em; text-transform: uppercase; margin: 10pt 0 2pt; }
-  .sub { text-align: center; font-size: 13pt; color: #5a3a10; margin: 0; }
-  .rodape { text-align: center; font-family: Arial, sans-serif; font-size: 8pt; color: #888; margin-top: 14pt; }
+  td.vaga { height: 20pt; }
+  td.area { font-weight: bold; color: #000; padding: 4pt 6pt; font-size: 11pt; }
+  td.faixa { background: #784301; color: #fff; font-weight: bold; text-transform: uppercase; letter-spacing: .04em; padding: 4pt 6pt; }
+  span.ant { font-size: 7.5pt; color: #666; }
+  .timbre { width: 100%; border-collapse: collapse; }
+  .timbre td { border: none; padding: 0; }
+  .titulo { text-align: center; font-weight: bold; font-size: 14pt; margin: 10pt 0 2pt; }
+  .sub { text-align: center; font-size: 11pt; margin: 0 0 8pt; color: #333; }
+  .rodape { text-align: center; font-size: 7.5pt; color: #777; margin-top: 10pt; }
 </style></head>
 <body><div class="WordSection1">
-<table style="width:100%"><tr>
-  <td style="border:none;width:30%">${logo ? `<img src="${esc(logo)}" width="80" alt="${esc(cfg.nome_igreja || '')}">` : ''}</td>
-  <td style="border:none;text-align:right;font-style:italic;color:#784301;font-size:11pt">${esc(cfg.subtitulo || '')}</td>
+<table class="timbre"><tr>
+  <td style="width:30%">${logo ? `<img src="${esc(logo)}" width="90" alt="${esc(cfg.nome_igreja || '')}">` : ''}</td>
+  <td style="text-align:right;font-weight:bold;color:#784301;font-size:12pt">${esc(cfg.nome_igreja || '')}${cfg.subtitulo ? `<br><span style="font-weight:normal;font-style:italic;font-size:10pt">${esc(cfg.subtitulo)}</span>` : ''}</td>
 </tr></table>
-<table style="width:100%;border-collapse:collapse"><tr><td style="height:6pt;background:#a66c14;border:none">&nbsp;</td></tr></table>
-<h1>${titulo}</h1>
-<p class="sub">${esc(dataPorExtenso(lista.data_culto))} · ${esc(PARTES_PLANILHA[parte] || 'Folha de anotações')}</p>
-${parte === 'dirigentes' ? tabela(`<tr><td colspan="3" class="sec">Dirigentes das Congregações</td></tr>${corpoCongs}`, cols) : ''}
-${parte === 'departamentos' ? tabela(secaoDep('Diretoria Geral', lista.departamentos.filter(d => d.tipo === 'diretoria')), cols) : ''}
-${parte === 'departamentos' ? tabela(secaoDep('Área Administrativa', lista.departamentos.filter(d => d.tipo === 'administrativa')), cols) : ''}
-${parte === 'departamentos' ? tabela(secaoDep('Departamentos Gerais', lista.departamentos.filter(d => d.tipo === 'geral')), cols) : ''}
-${parte === 'templo' ? tabela(secaoDep('Templo Central — Departamentos Locais', lista.departamentos.filter(d => d.tipo === 'local')), cols) : ''}
-<p class="rodape">Folha de anotações — uso interno · gerada em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
+<table style="width:100%;border-collapse:collapse;margin-top:4pt"><tr><td style="height:5pt;background:#a66c14;border:none">&nbsp;</td></tr></table>
+<p class="titulo">${titulo}</p>
+<p class="sub">${esc(data)}${data ? ' · ' : ''}${esc(subtitulo)}</p>
+${corpo}
+<p class="rodape">${esc(subtitulo)} — uso interno · gerada em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>
 </div></body></html>`;
 }
 
