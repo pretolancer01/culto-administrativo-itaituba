@@ -167,15 +167,19 @@ export function resumo(db, anoId) {
     return { congregacao: c, alocacao: al, pessoa: p, situacao: sit, anterior: dirigenteAnterior(db, anoId, c.id) };
   });
   const comDirigente = linhas.filter(l => l.pessoa);
+  const destinoPorPessoa = new Map(comDirigente.map(l => [l.pessoa.id, l.congregacao]));
+  for (const linha of linhas) {
+    const destino = destinoPorPessoa.get(linha.anterior?.id);
+    if (destino && destino.id !== linha.congregacao.id) linha.destinoAnterior = destino;
+  }
   const vagas = linhas.filter(l => l.situacao === 'vago');
   const aguardando = linhas.filter(l => l.situacao === 'aguardando');
   const fica = linhas.filter(l => l.situacao === 'permanece');
   const novos = comDirigente.filter(l => l.situacao === 'novo');
   const remanejados = comDirigente.filter(l => l.situacao === 'remanejado');
-  const alocados = new Set(comDirigente.map(l => l.pessoa.id));
-  const disponiveis = db.pessoas.filter(p => p.ativo !== false && !alocados.has(p.id));
+  const disponiveis = db.pessoas.filter(p => p.ativo !== false && !destinoPorPessoa.has(p.id));
   // eram dirigentes no ano anterior, a congregação já foi decidida e eles não estão em nenhuma
-  const sairam = linhas.filter(l => l.anterior && l.situacao !== 'aguardando' && !alocados.has(l.anterior.id))
+  const sairam = linhas.filter(l => l.anterior && l.situacao !== 'aguardando' && !destinoPorPessoa.has(l.anterior.id))
     .map(l => ({ pessoa: l.anterior, congregacao: l.congregacao }));
   const porSituacao = {};
   for (const k of Object.keys(SITUACOES)) porSituacao[k] = linhas.filter(l => l.situacao === k);

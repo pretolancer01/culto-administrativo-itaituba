@@ -42,6 +42,8 @@ teste('escolher dirigente que aguardava decisão: a congregação dele fica vaga
   const r = def('Congregação Beta', 'João Silva');
   assert.equal(r.situacao, 'remanejado'); assert.equal(r.vagou, 'Congregação Alfa');
   assert.equal(sit('Congregação Alfa'), 'vago');
+  const origem = resumo(db, ano).vagas.find(l => l.congregacao.id === cong('Congregação Alfa'));
+  assert.equal(origem.destinoAnterior.nome, 'Congregação Beta');
   assert.throws(() => rpc.decidir_fica(db, { p_ano_id: ano, p_congregacao_id: cong('Congregação Alfa') }), /já foi escolhido/);
 });
 teste('nome novo vira novo dirigente', () => {

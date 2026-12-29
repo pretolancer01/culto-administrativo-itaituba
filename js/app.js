@@ -369,7 +369,7 @@ function telaResumo() {
   const prev = anoAnterior(db, ano.id);
   const decididas = r.total - r.aguardando.length;
   const pct = r.total ? Math.round(decididas / r.total * 100) : 0;
-  const item = l => `<li><span><b>${h(l.congregacao.nome)}</b></span><span class="dica">${l.anterior ? h(prev ? nomeNoAno(db, l.anterior, prev.id) : nomeComCargo(l.anterior)) : ''}</span></li>`;
+  const item = l => `<li><span><b>${h(l.congregacao.nome)}</b></span><span class="dica">${l.anterior ? h(prev ? nomeNoAno(db, l.anterior, prev.id) : nomeComCargo(l.anterior)) : ''}${destinoAnterior(l)}</span></li>`;
   const pessoaCong = l => `<li><span>${h(nomeComCargo(l.pessoa))}</span><small class="dica">${h(l.congregacao.nome)}</small></li>`;
   return `
   <h2 class="titulo">Culto Administrativo ${ano.ano}${ano.data_culto ? ` · ${h(dataPorExtenso(ano.data_culto))}` : ''}</h2>
@@ -426,7 +426,7 @@ function telaDirigentes() {
   };
   const linha = l => `<li class="dir-linha ${l.pessoa ? '' : 'sem'}"><span class="dir-num">${numero.get(l.congregacao.id)}.</span>
     <span class="dir-cong">${h(l.congregacao.nome)}</span>
-    <span class="dir-nome">${l.pessoa ? h(nomeComCargo(l.pessoa)) + ' ' + seloPromocao(l.pessoa, ano.id) : '<span class="dica">ainda sem dirigente</span>'}${origem(l)}</span>${rotulo(l)}</li>`;
+    <span class="dir-nome">${l.pessoa ? h(nomeComCargo(l.pessoa)) + ' ' + seloPromocao(l.pessoa, ano.id) : '<span class="dica">ainda sem dirigente</span>'}${origem(l)}${l.destinoAnterior ? '<small class="dir-origem">' + h(l.anterior.nome) + ' · Remanejado para ' + h(l.destinoAnterior.nome) + '</small>' : ''}</span>${rotulo(l)}</li>`;
   const areas = areasDe(linhas);
   const corpo = areas.map(a => {
     const da = linhas.filter(l => (l.congregacao.area || 'Sem área') === a);
@@ -573,6 +573,10 @@ function telaSequencia() {
   <p class="dica">${r.aguardando.length} aguardando. Toda decisão tem <b>Desfazer</b> logo abaixo do contador. Quem sai volta para os disponíveis; o novo dirigente é escolhido depois, em “Ver só as vagas”.</p>`;
 }
 
+function destinoAnterior(linha) {
+  return linha.destinoAnterior ? `<small class="dir-origem">Remanejado para ${h(linha.destinoAnterior.nome)}</small>` : '';
+}
+
 function cartaoCongregacao(l, num, prev, ano) {
   const c = l.congregacao, p = l.pessoa, ant = l.anterior, sit = l.situacao;
   const trava = bloqueado();
@@ -604,7 +608,7 @@ function cartaoCongregacao(l, num, prev, ano) {
     <div class="cong-grade">
       <div class="cong-col">
         <div class="cong-ano">${prev ? prev.ano : 'Antes'}</div>
-        <div class="cong-pessoa">${ant ? `${h(prev ? nomeNoAno(store.db, ant, prev.id) : nomeComCargo(ant))}` : '<i class="dica">sem dirigente</i>'}</div>
+        <div class="cong-pessoa">${ant ? `${h(prev ? nomeNoAno(store.db, ant, prev.id) : nomeComCargo(ant))}` : '<i class="dica">sem dirigente</i>'}${destinoAnterior(l)}</div>
         ${ant && !trava ? `<div class="decisao">
           <button class="btn-decisao fica ${sit === 'permanece' ? 'ativo' : ''}" data-acao="fica" data-cong="${c.id}" ${sit === 'permanece' ? 'aria-pressed="true"' : ''}>Fica</button>
           <button class="btn-decisao vaga ${vagaAtiva ? 'ativo' : ''}" data-acao="vaga" data-cong="${c.id}" ${vagaAtiva ? 'aria-pressed="true"' : ''}>Vaga</button>
