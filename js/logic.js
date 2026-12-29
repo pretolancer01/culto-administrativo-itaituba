@@ -214,6 +214,29 @@ function gravarAlocacao(db, anoId, congId, pessoaId, situacao) {
 const nomeCong = (db, id) => porId(db.congregacoes, id)?.nome ?? null;
 
 export const rpc = {
+  cadastrar_obreiro_lider(db, { p_ano_id, p_departamento_id, p_lider_id, p_obreiro_id, p_nome, p_funcao }) {
+    const ano = exigirAberto(db, p_ano_id);
+    const departamento = porId(db.departamentos, p_departamento_id);
+    if (!departamento || departamento.ativo === false) throw new Error('Departamento indisponível.');
+    const nome = limparNome(p_nome);
+    if (nome.length < 3) throw new Error('Informe o nome do obreiro.');
+    const pessoa = pessoaPorNome(db, nome);
+    if (pessoa?.ativo === false) throw new Error('Este obreiro está inativo no cadastro.');
+    const lider = porId(db.lideres, p_lider_id);
+    if (lider && (lider.ano_id !== p_ano_id || lider.departamento_id !== p_departamento_id)) {
+      throw new Error('Liderança de outro departamento ou ano.');
+    }
+    const lideres = lideresDe(db, p_ano_id, p_departamento_id);
+    if (pessoa && lideres.some(l => l.pessoa_id === pessoa.id && l.id !== p_lider_id)) {
+      throw new Error('Este obreiro já é líder neste departamento.');
+    }
+    if (!pessoa) db.pessoas.push({ id: p_obreiro_id, nome, ativo: true, novo_em_ano: ano.ano });
+    aplicarTabela(db, { tipo: 'upsert', tabela: 'lideres', linha: {
+      id: p_lider_id, ano_id: p_ano_id, departamento_id: p_departamento_id, nome: pessoa?.nome || nome,
+      pessoa_id: pessoa?.id || p_obreiro_id, funcao: p_funcao || null,
+      ordem: lider?.ordem ?? Math.max(0, ...lideres.map(l => l.ordem || 0)) + 1,
+    } });
+  },
   vincular_vice_dirigente(db, { p_ano_id, p_congregacao_id, p_ativo, p_pessoa_id }) {
     const pessoa = p_pessoa_id && porId(db.pessoas, p_pessoa_id);
     if (p_pessoa_id && (!pessoa || pessoa.ativo === false)) throw new Error('Selecione um obreiro ativo do cadastro.');

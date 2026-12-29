@@ -348,5 +348,17 @@ await teste('configuração inicial num banco vazio', async () => {
   await assert.rejects(novo.query(`select configuracao_inicial(2026, '[]', 2027, null)`), /já foi feita/);
 });
 
+await teste('cadastro de obreiro no departamento vincula a função e aceita reenvio', async () => {
+  await comoUsuario('elias@exemplo.com');
+  const dep = await um("insert into departamentos(nome,tipo) values ('Departamento de teste','geral') returning id");
+  const { lider, pessoa } = await um('select gen_random_uuid() as lider, gen_random_uuid() as pessoa');
+  const args = [ano, dep.id, lider, pessoa, 'Obreira de teste', 'Tesoureira'];
+  await q('select cadastrar_obreiro_lider($1,$2,$3,$4,$5,$6)', args);
+  await q('select cadastrar_obreiro_lider($1,$2,$3,$4,$5,$6)', args);
+  assert.deepEqual(await um('select pessoa_id,funcao from lideres where id=$1', [lider]),
+    { pessoa_id: pessoa, funcao: 'Tesoureira' });
+  assert.equal((await q("select id from pessoas where nome='Obreira de teste'")).length, 1);
+});
+
 console.log(falhas ? `\n${falhas} teste(s) falharam` : '\nTodos os testes do banco passaram.');
 process.exit(falhas ? 1 : 0);

@@ -961,6 +961,7 @@ function telaDepartamentos() {
 
 function salvarLider(input, p = null) {
   if (bloqueado()) return;
+  if (p?.ativo === false) { toast('Este obreiro está inativo no cadastro.', { erro: true }); return; }
   const nome = limparNome(input.value);
   const id = input.dataset.lider, depId = input.dataset.dep;
   const pessoa_id = p?.id || null;
@@ -975,7 +976,16 @@ function salvarLider(input, p = null) {
     toast('Este obreiro já é líder neste departamento.', { erro: true });
     return;
   }
-  const fora = p ? '' : ' (nome fora do cadastro de obreiros)';
+  if (!p) {
+    store.acao({ tipo: 'rpc', fn: 'cadastrar_obreiro_lider', args: {
+      p_ano_id: store.anoId, p_departamento_id: depId, p_lider_id: id || uuid(),
+      p_obreiro_id: uuid(), p_nome: nome, p_funcao: funcao,
+    } });
+    ui.novosLideres.delete(depId);
+    limparRascunho();
+    toast(nome + ' cadastrado como obreiro e vinculado a ' + dep + '.');
+    return;
+  }
   if (id) {
     const l = porId(store.db.lideres, id);
     if (!l) return;
@@ -989,14 +999,14 @@ function salvarLider(input, p = null) {
     const anterior = { nome: l.nome, pessoa_id: l.pessoa_id || null, funcao: l.funcao || null };
     store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome: nomeFinal, pessoa_id, funcao } });
     limparRascunho();
-    toast(`Líder de ${dep}: ${nomeFinal}${fora}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'update', tabela: 'lideres', id, patch: anterior }) } });
+    toast(`Líder de ${dep}: ${nomeFinal}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'update', tabela: 'lideres', id, patch: anterior }) } });
   } else if (nome || p) {
     const ordem = Math.max(0, ...lideresDe(store.db, store.anoId, depId).map(l => l.ordem || 0)) + 1;
     ui.novosLideres.delete(depId);
     const novo = uuid();
     limparRascunho();
     store.acao({ tipo: 'upsert', tabela: 'lideres', linha: { id: novo, ano_id: store.anoId, departamento_id: depId, nome: nomeFinal, pessoa_id, ordem, funcao } });
-    toast(`${nomeFinal} agora é líder de ${dep}${fora}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'delete', tabela: 'lideres', id: novo }) } });
+    toast(`${nomeFinal} agora é líder de ${dep}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'delete', tabela: 'lideres', id: novo }) } });
   }
 }
 function tirarLider(id) {
@@ -1015,7 +1025,7 @@ function confirmarLider(campo) {
     toast('Este obreiro está inativo no cadastro.', { erro: true });
     return;
   }
-  const sugestao = $('.busca-obreiros-resultados button', campo.parentElement);
+  const sugestao = $('[data-acao=lider-escolher]', campo.parentElement);
   if (pessoa) salvarLider(campo, pessoa);
   else if (sugestao) { sugestao.focus(); toast('Escolha o obreiro na lista.'); }
   else salvarLider(campo);
@@ -1061,10 +1071,15 @@ function sugerirObreiros(campo) {
   }).sort((a, b) => Number(normalizar(b.nome) === busca) - Number(normalizar(a.nome) === busca)
     || a.nome.localeCompare(b.nome, 'pt-BR')).slice(0, 10);
   const acao = campo.matches('.in-lider') ? 'lider-escolher' : 'vice-escolher';
-  resultados.innerHTML = nomes.length ? nomes.map(p =>
+  const opcoes = nomes.map(p =>
     `<button type="button" class="btn btn-peq" data-acao="${acao}" data-cong="${campo.dataset.cong || ''}"
       data-pessoa="${p.id}">${h(nomeNoAno(store.db, p, store.anoId))}${p.nome_completo && p.nome_completo !== p.nome ? ' · ' + h(p.nome_completo) : ''}</button>`
-  ).join('') : '<p class="dica">Nenhum obreiro encontrado.</p>';
+  ).join('');
+  const nomeDigitado = limparNome(campo.value);
+  const cadastrar = acao === 'lider-escolher' && nomeDigitado.length >= 3 && !pessoaPorNome(store.db, nomeDigitado);
+  resultados.innerHTML = opcoes + (cadastrar
+    ? '<button type="button" class="btn btn-peq" data-acao="lider-cadastrar">Cadastrar obreiro: ' + h(nomeDigitado) + '</button>' : '');
+  if (!resultados.innerHTML) resultados.innerHTML = '<p class="dica">Nenhum obreiro encontrado.</p>';
 }
 
 function conflitosVice(db, anoId, congregacaoId, pessoa) {
@@ -1109,6 +1124,10 @@ function reordenar(lista, tabela, id, delta) {
 const ACOES = {
   ...calendario.acoes,
   'lider-confirmar': t => confirmarLider($('.in-lider', t.closest('.dep-lider'))),
+  'lider-cadastrar': t => {
+    const campo = $('.in-lider', t.closest('.dep-lider'));
+    if (!bloqueado()) salvarLider(campo, pessoaPorNome(store.db, campo.value));
+  },
   'lider-escolher': t => {
     if (bloqueado()) return;
     const pessoa = porId(store.db.pessoas, t.dataset.pessoa);

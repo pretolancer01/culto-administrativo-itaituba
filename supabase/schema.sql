@@ -1348,3 +1348,44 @@ create trigger promocao_acompanha_cargo after update of cargo on public.pessoas
 alter table public.departamentos drop constraint if exists departamentos_tipo_check;
 alter table public.departamentos add constraint departamentos_tipo_check
   check (tipo in ('diretoria', 'administrativa', 'geral', 'local'));
+
+create or replace function public.cadastrar_obreiro_lider(
+  p_ano_id int, p_departamento_id uuid, p_lider_id uuid, p_obreiro_id uuid, p_nome text, p_funcao text
+) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_nome text := limpar_nome(p_nome);
+  v_p pessoas%rowtype;
+begin
+  perform exigir_autorizacao();
+  perform exigir_ano_aberto(p_ano_id);
+  perform 1 from departamentos where id = p_departamento_id and ativo for update;
+  if not found then raise exception 'Departamento indisponível.'; end if;
+  if length(v_nome) < 3 then raise exception 'Informe o nome do obreiro.'; end if;
+  if exists (select 1 from lideres where id = p_lider_id
+             and (ano_id <> p_ano_id or departamento_id <> p_departamento_id)) then
+    raise exception 'Liderança de outro departamento ou ano.';
+  end if;
+
+  insert into pessoas (id, nome, novo_em_ano)
+  values (p_obreiro_id, v_nome, (select ano from anos where id = p_ano_id))
+  on conflict (nome_norm) do nothing;
+
+  select * into v_p from pessoas where nome_norm = normalizar(v_nome);
+  if not v_p.ativo then raise exception 'Este obreiro está inativo no cadastro.'; end if;
+  if exists (select 1 from lideres where ano_id = p_ano_id and departamento_id = p_departamento_id
+             and pessoa_id = v_p.id and id <> p_lider_id) then
+    raise exception 'Este obreiro já é líder neste departamento.';
+  end if;
+
+  insert into lideres (id, ano_id, departamento_id, nome, pessoa_id, ordem, funcao)
+  values (p_lider_id, p_ano_id, p_departamento_id, v_p.nome, v_p.id,
+    (select coalesce(max(ordem), 0) + 1 from lideres where ano_id = p_ano_id and departamento_id = p_departamento_id),
+    nullif(trim(p_funcao), ''))
+  on conflict (id) do update set nome = excluded.nome, pessoa_id = excluded.pessoa_id, funcao = excluded.funcao
+    where lideres.ano_id = p_ano_id and lideres.departamento_id = p_departamento_id;
+  if not found then raise exception 'Liderança de outro departamento ou ano.'; end if;
+end $$;
+
+revoke execute on function public.cadastrar_obreiro_lider(int, uuid, uuid, uuid, text, text) from public, anon;
+grant execute on function public.cadastrar_obreiro_lider(int, uuid, uuid, uuid, text, text) to authenticated;
