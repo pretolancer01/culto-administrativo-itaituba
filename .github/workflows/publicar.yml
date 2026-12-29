@@ -53,5 +53,11 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
+          name: paginas-${{ github.run_attempt }}
+
+      - name: Aguardar a indexação do pacote pelo GitHub Pages
+        run: sleep 15
       - id: deploy
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: paginas-${{ github.run_attempt }}
