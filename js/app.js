@@ -426,7 +426,7 @@ function telaDirigentes() {
   };
   const linha = l => `<li class="dir-linha ${l.pessoa ? '' : 'sem'}"><span class="dir-num">${numero.get(l.congregacao.id)}.</span>
     <span class="dir-cong">${h(l.congregacao.nome)}</span>
-    <span class="dir-nome">${l.pessoa ? h(nomeComCargo(l.pessoa)) + ' ' + seloPromocao(l.pessoa, ano.id) : '<span class="dica">ainda sem dirigente</span>'}${origem(l)}${l.destinoAnterior ? '<small class="dir-origem">' + h(l.anterior.nome) + ' · Remanejado para ' + h(l.destinoAnterior.nome) + '</small>' : ''}</span>${rotulo(l)}</li>`;
+    <span class="dir-nome">${l.pessoa ? h(nomeComCargo(l.pessoa)) + ' ' + seloPromocao(l.pessoa, ano.id) : '<span class="dica">ainda sem dirigente</span>'}${origem(l)}${destinoAnterior(l, true)}</span>${rotulo(l)}</li>`;
   const areas = areasDe(linhas);
   const corpo = areas.map(a => {
     const da = linhas.filter(l => (l.congregacao.area || 'Sem área') === a);
@@ -573,8 +573,12 @@ function telaSequencia() {
   <p class="dica">${r.aguardando.length} aguardando. Toda decisão tem <b>Desfazer</b> logo abaixo do contador. Quem sai volta para os disponíveis; o novo dirigente é escolhido depois, em “Ver só as vagas”.</p>`;
 }
 
-function destinoAnterior(linha) {
-  return linha.destinoAnterior ? `<small class="dir-origem">Remanejado para ${h(linha.destinoAnterior.nome)}</small>` : '';
+function destinoAnterior(linha, mostrarNome = false) {
+  const destino = linha.destinoAnterior;
+  if (!destino) return '';
+  const nome = mostrarNome ? h(linha.anterior.nome) + ' · ' : '';
+  const area = destino.area ? ' · ' + h(destino.area) : '';
+  return `<small class="dir-origem">${nome}Remanejado para ${h(destino.nome)}${area}</small>`;
 }
 
 function cartaoCongregacao(l, num, prev, ano) {

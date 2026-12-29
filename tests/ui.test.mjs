@@ -117,7 +117,7 @@ await teste('escolher quem aguardava decisão: pergunta antes, vai remanejado e 
   await verArea(pc, 'Área 02');
   assert.ok((await destino(pc, 'Congregação Maranata')).includes('Vago'));
   const origem = card(pc, 'Congregação Maranata').locator('.cong-pessoa');
-  assert.match(await origem.innerText(), /Jonas Barbosa[\s\S]*Remanejado para Congregação Boa Esperança/);
+  assert.match(await origem.innerText(), /Jonas Barbosa[\s\S]*Remanejado para Congregação Boa Esperança · Área 01/);
 });
 
 await teste('nome que não existe entra como NOVO (azul)', async () => {
