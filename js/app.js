@@ -127,6 +127,8 @@ const backend = CFG.demo ? criarBackendDemo() : (CFG.supabaseUrl && CFG.supabase
 let store = null;
 let usuario = null;          // { papel: 'editor', email } ou { papel: 'leitura', nome }
 let aba = (location.hash.slice(1) || 'resumo');
+const rascunhosLideres = new Map();
+const chaveLider = foco => store.anoId + ':' + foco;
 const ui = { busca: '', filtro: 'todas', editarDeps: false, novosLideres: new Set(), historico: null, backups: null,
              acessos: null, obBusca: '', obCargo: '', obSituacao: '' };
 const leitura = () => usuario?.papel === 'leitura';
@@ -746,7 +748,9 @@ function definirDirigente(congId, nome, pessoaId) {
 
 const conteudo = $('#conteudo');
 conteudo.addEventListener('input', e => {
-  if (e.target.matches('[data-vice-busca], .in-lider')) sugerirObreiros(e.target);
+  const campo = e.target;
+  if (campo.matches('.in-lider')) rascunhosLideres.set(chaveLider(campo.dataset.foco), campo.value);
+  if (campo.matches('[data-vice-busca], .in-lider')) sugerirObreiros(campo);
   if (e.target.matches('.in-dirigente')) abrirSugestoes(e.target);
   if (e.target.id === 'busca') { ui.busca = e.target.value; render(); }
   if (e.target.id === 'busca-obreiro') { ui.obBusca = e.target.value; render(); }
@@ -773,11 +777,6 @@ conteudo.addEventListener('focusout', e => {
     if (limparNome(e.target.value)) toast('Nome não confirmado. Para gravar, escolha na lista ou pressione Enter.', { tempo: 4000 });
     e.target.value = '';
   }, 150);
-  if (e.target.matches('.in-lider') && !e.relatedTarget?.closest('.busca-obreiros-resultados')) {
-    const campo = e.target;
-    const pessoa = pessoaPorNome(store.db, campo.value);
-    if (pessoa && pessoa.ativo !== false) salvarLider(campo, pessoa);
-  }
 });
 
 conteudo.addEventListener('change', e => {
@@ -785,11 +784,6 @@ conteudo.addEventListener('change', e => {
   if (t.id === 'filtro-cargo') { ui.obCargo = t.value; render(); }
   if (t.id === 'filtro-situacao') { ui.obSituacao = t.value; render(); }
   if (t.dataset.campo) salvarCampo(t);
-});
-
-// Em telas de toque o navegador pode tirar o foco antes de entregar o clique na sugestão.
-conteudo.addEventListener('pointerdown', e => {
-  if (e.target.closest('.dep-lider [data-acao="lider-escolher"]')) e.preventDefault();
 });
 
 conteudo.addEventListener('click', async e => {
@@ -901,6 +895,15 @@ conteudo.addEventListener('submit', e => {
 
 // ======================================================== DEPARTAMENTOS
 const TIPOS_DEP = [['diretoria', 'Diretoria Geral'], ['administrativa', 'Área Administrativa'], ['geral', 'Departamentos Gerais'], ['local', 'Templo Central']];
+function campoLider(departamento, lider = null) {
+  const foco = lider ? 'lider-' + lider.id : 'novo-' + departamento.id;
+  const etiqueta = (lider ? 'Líder de ' : 'Novo líder de ') + departamento.nome;
+  return `<input class="in-lider" data-foco="${foco}" data-lider="${lider?.id || ''}" data-dep="${departamento.id}"
+    value="${h(rascunhosLideres.get(chaveLider(foco)) ?? lider?.nome)}" placeholder="Buscar obreiro" autocapitalize="words" autocomplete="off" aria-label="${h(etiqueta)}">
+    <button type="button" class="btn btn-peq" data-acao="lider-confirmar">Salvar</button>
+    <div class="busca-obreiros-resultados"></div>`;
+}
+
 function telaDepartamentos() {
   const db = store.db, ano = store.ano;
   if (!ano) return '';
@@ -931,10 +934,10 @@ function telaDepartamentos() {
           <small class="dica">${ls.length} líder${ls.length === 1 ? '' : 'es'}</small></div>
         ${d.pendente && d.observacao ? `<div class="dep-pend">${h(d.observacao)}</div>` : ''}
         ${ls.map(l => { const p = l.pessoa_id ? porId(db.pessoas, l.pessoa_id) : null; return `<div class="dep-lider">
-          <input class="in-lider" data-foco="lider-${l.id}" data-lider="${l.id}" data-dep="${d.id}" value="${h(l.nome)}" autocapitalize="words" aria-label="Líder de ${h(d.nome)}"><div class="busca-obreiros-resultados"></div>
+          ${campoLider(d, l)}
           ${p?.cargo ? `<span class="cargo cargo-lider" title="${h(p.cargo)}">${h(sigla(p.cargo))}</span>` : ''}
           <button class="btn btn-icone" data-acao="lider-remover" data-lider="${l.id}" title="Remover líder">✕</button></div>`; }).join('')}
-        ${extra ? `<div class="dep-lider"><input class="in-lider" data-foco="novo-${d.id}" data-dep="${d.id}" placeholder="Nome do líder" autocapitalize="words" aria-label="Novo líder de ${h(d.nome)}"><div class="busca-obreiros-resultados"></div></div>` : ''}
+        ${extra ? `<div class="dep-lider">${campoLider(d)}</div>` : ''}
         ${!ls.length || !extra ? `<button class="btn btn-peq" data-acao="lider-mais" data-dep="${d.id}">＋ Adicionar líder</button>` : ''}
       </div>`;
     }).join('')}
@@ -945,7 +948,9 @@ function telaDepartamentos() {
     <h2 class="titulo" style="margin:0">Departamentos</h2>
     ${leitura() ? '' : `<button class="btn ${ui.editarDeps ? 'btn-primario' : ''}" data-acao="dep-editar">${ui.editarDeps ? '✓ Concluir edição' : '✎ Editar departamentos'}</button>`}
   </div>
-  ${trava ? '' : '<p class="dica">Digite parte do nome e escolha o obreiro na lista. Use “Adicionar líder” quando houver mais de um.</p>'}
+  ${!leitura() && anoFechado() ? '<p class="dica">Este ano está fechado. Selecione o ano aberto para adicionar lideranças.</p>' : ''}
+  ${!trava && ui.editarDeps ? '<p class="dica">Toque em “Concluir edição” para voltar à lista de lideranças.</p>' : ''}
+  ${!trava && !ui.editarDeps ? '<p class="dica">Toque em “Adicionar líder”, busque o nome e selecione o obreiro na lista. Use “Salvar” para confirmar um nome digitado.</p>' : ''}
   <div class="colunas colunas-3">
     ${TIPOS_DEP.map(([t, titulo]) => `<div>${bloco(t, titulo)}${t === 'diretoria' && !trava ? '<button class="btn btn-peq" data-acao="vice-adicionar" style="margin-top:.4rem">＋ Vice-presidente</button>' : ''}</div>`).join('')}
   </div>`;
@@ -965,14 +970,22 @@ function salvarLider(input, p = null) {
   const fora = p ? '' : ' (nome fora do cadastro de obreiros)';
   if (id) {
     const l = porId(store.db.lideres, id);
-    if (!l || (l.nome === nomeFinal && (l.pessoa_id || null) === pessoa_id)) return;
+    if (!l) return;
+    if (l.nome === nomeFinal && (l.pessoa_id || null) === pessoa_id) {
+      rascunhosLideres.delete(chaveLider(input.dataset.foco));
+      input.value = nomeFinal;
+      $('.busca-obreiros-resultados', input.parentElement).replaceChildren();
+      return;
+    }
     if (!nome && !p) return;
     store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome: nomeFinal, pessoa_id } });
+    rascunhosLideres.delete(chaveLider(input.dataset.foco));
     toast(`Líder de ${dep}: ${nomeFinal}${fora}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome: l.nome, pessoa_id: l.pessoa_id || null } }) } });
   } else if (nome || p) {
     const ordem = Math.max(0, ...lideresDe(store.db, store.anoId, depId).map(l => l.ordem || 0)) + 1;
     ui.novosLideres.delete(depId);
     const novo = uuid();
+    rascunhosLideres.delete(chaveLider(input.dataset.foco));
     store.acao({ tipo: 'upsert', tabela: 'lideres', linha: { id: novo, ano_id: store.anoId, departamento_id: depId, nome: nomeFinal, pessoa_id, ordem } });
     toast(`${nomeFinal} agora é líder de ${dep}${fora}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'delete', tabela: 'lideres', id: novo }) } });
   }
@@ -980,19 +993,28 @@ function salvarLider(input, p = null) {
 function tirarLider(id) {
   const l = porId(store.db.lideres, id); if (!l) return;
   const dep = porId(store.db.departamentos, l.departamento_id)?.nome || 'o departamento';
+  rascunhosLideres.delete(chaveLider('lider-' + id));
   const linha = { id: l.id, ano_id: l.ano_id, departamento_id: l.departamento_id, nome: l.nome, pessoa_id: l.pessoa_id || null, ordem: l.ordem };
   store.acao({ tipo: 'delete', tabela: 'lideres', id });
   toast(`${l.nome} saiu de ${dep}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'upsert', tabela: 'lideres', linha }) } });
 }
-conteudo.addEventListener('keydown', e => {
-  const campo = e.target;
-  if (e.key !== 'Enter' || !campo.matches('.in-lider') || bloqueado()) return;
-  e.preventDefault();
+function confirmarLider(campo) {
+  if (bloqueado() || !limparNome(campo.value)) return;
   const pessoa = pessoaPorNome(store.db, campo.value);
-  const resultados = $('.busca-obreiros-resultados', campo.parentElement);
-  if (pessoa && pessoa.ativo !== false) salvarLider(campo, pessoa);
-  else if (resultados.querySelector('button')) resultados.querySelector('button').focus();
+  if (pessoa?.ativo === false) {
+    toast('Este obreiro está inativo no cadastro.', { erro: true });
+    return;
+  }
+  const sugestao = $('.busca-obreiros-resultados button', campo.parentElement);
+  if (pessoa) salvarLider(campo, pessoa);
+  else if (sugestao) { sugestao.focus(); toast('Escolha o obreiro na lista.'); }
   else salvarLider(campo);
+}
+
+conteudo.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !e.target.matches('.in-lider')) return;
+  e.preventDefault();
+  confirmarLider(e.target);
 });
 // nome digitado igual ao do cadastro: puxa o nome completo e grava na hora (sem precisar de Enter)
 conteudo.addEventListener('input', e => {
@@ -1021,8 +1043,13 @@ function sugerirObreiros(campo) {
   const busca = normalizar(campo.value);
   const resultados = $('.busca-obreiros-resultados', campo.parentElement);
   if (busca.length < 2) { resultados.replaceChildren(); return; }
-  const nomes = store.db.pessoas.filter(p => p.ativo !== false &&
-    normalizar([p.nome, p.nome_completo].filter(Boolean).join(' ')).includes(busca)).slice(0, 10);
+  const partes = busca.split(' ');
+  const nomes = store.db.pessoas.filter(p => {
+    if (p.ativo === false) return false;
+    const nome = normalizar([p.nome, p.nome_completo].filter(Boolean).join(' '));
+    return partes.every(parte => nome.includes(parte));
+  }).sort((a, b) => Number(normalizar(b.nome) === busca) - Number(normalizar(a.nome) === busca)
+    || a.nome.localeCompare(b.nome, 'pt-BR')).slice(0, 10);
   const acao = campo.matches('.in-lider') ? 'lider-escolher' : 'vice-escolher';
   resultados.innerHTML = nomes.length ? nomes.map(p =>
     `<button type="button" class="btn btn-peq" data-acao="${acao}" data-cong="${campo.dataset.cong || ''}"
@@ -1071,6 +1098,7 @@ function reordenar(lista, tabela, id, delta) {
 // ======================================================== ações (botões)
 const ACOES = {
   ...calendario.acoes,
+  'lider-confirmar': t => confirmarLider($('.in-lider', t.closest('.dep-lider'))),
   'lider-escolher': t => {
     if (bloqueado()) return;
     const pessoa = porId(store.db.pessoas, t.dataset.pessoa);
