@@ -480,6 +480,31 @@ begin
   return v_novo;
 end $$;
 
+alter table public.alocacoes add column if not exists vice_dirigente varchar(150);
+
+create or replace function public.definir_vice_dirigente(
+  p_ano_id int, p_congregacao_id uuid, p_nome text
+) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform exigir_autorizacao();
+  perform exigir_ano_aberto(p_ano_id);
+  if p_nome is null then
+    update alocacoes set vice_dirigente = null
+      where ano_id = p_ano_id and congregacao_id = p_congregacao_id
+        and vice_dirigente is not null;
+  else
+    insert into alocacoes (ano_id, congregacao_id, situacao, vice_dirigente)
+    values (p_ano_id, p_congregacao_id, 'aguardando', p_nome)
+    on conflict (ano_id, congregacao_id) do update
+       set vice_dirigente = excluded.vice_dirigente
+     where alocacoes.vice_dirigente is distinct from excluded.vice_dirigente;
+  end if;
+end $$;
+
+revoke execute on function public.definir_vice_dirigente(int, uuid, text) from public, anon;
+grant execute on function public.definir_vice_dirigente(int, uuid, text) to authenticated;
+
 create or replace function public.montar_lista_final(p_ano_id int) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
@@ -1070,6 +1095,7 @@ language sql stable security definer set search_path = public as $$
     'congregacoes', coalesce((
       select jsonb_agg(jsonb_build_object(
                'nome', c.nome, 'area', c.area, 'ordem', c.ordem,
+               'vice_dirigente', nullif(al.vice_dirigente, ''),
                'dirigente', case when p.id is null then null else nome_com_cargo(p.cargo, p.nome) end,
                'situacao', coalesce(al.situacao, 'aguardando'))
              order by c.ordem, c.nome)

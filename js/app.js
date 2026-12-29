@@ -577,6 +577,14 @@ function cartaoCongregacao(l, num, prev, ano) {
   const trava = bloqueado();
   const vagaAtiva = sit === 'vago' || ((sit === 'novo' || sit === 'remanejado') && ant && (!p || p.id !== ant.id));
   const origemPrev = sit === 'remanejado' && prev && p ? porId(store.db.congregacoes, alocacaoDaPessoa(store.db, prev.id, p.id)?.congregacao_id)?.nome : null;
+  const vice = l.alocacao?.vice_dirigente;
+  const campoVice = trava ? (vice ? '<p class="cong-vice">Vice-dirigente · ' + h(vice) + '</p>' : '')
+    : `<div class="cong-vice">
+        <label><input type="checkbox" data-campo="vice-ativo" data-cong="${c.id}" ${vice != null ? 'checked' : ''}> Vice-dirigente</label>
+        ${vice != null ? `<input aria-label="Nome do vice-dirigente de ${h(c.nome)}" placeholder="Nome do vice-dirigente"
+          maxlength="150" data-campo="vice-nome" data-cong="${c.id}" data-foco="vice-${c.id}"
+          enterkeyhint="done" value="${h(vice)}">` : ''}
+      </div>`;
   let depois;
   if (p && sit === 'permanece') depois = `<div class="dest dest-fica"><span class="dest-rot">✓ Fica</span><b>${h(nomeComCargo(p))}</b> ${seloPromocao(p)}</div>`;
   else if (p) depois = `<div class="dest dest-novo"><span class="dest-rot">${sit === 'novo' ? '★ Novo dirigente' : '↔ Remanejado' + (origemPrev ? ' de ' + h(origemPrev) : '')}</span>
@@ -602,6 +610,7 @@ function cartaoCongregacao(l, num, prev, ano) {
       <div class="cong-col cong-novo-ano">
         <div class="cong-ano">${ano.ano}</div>
         ${depois}
+        ${campoVice}
       </div>
     </div>
   </div>`;
@@ -732,6 +741,7 @@ conteudo.addEventListener('input', e => {
 });
 conteudo.addEventListener('keydown', e => {
   const t = e.target;
+  if (t.dataset.campo === 'vice-nome' && e.key === 'Enter') { e.preventDefault(); t.blur(); return; }
   if (!t.matches('.in-dirigente')) return;
   if (e.key === 'ArrowDown') { e.preventDefault(); ac ? moverSel(1) : abrirSugestoes(t); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); moverSel(-1); }
@@ -973,6 +983,16 @@ conteudo.addEventListener('input', e => {
 });
 
 function salvarCampo(t) {
+  if (t.dataset.campo === 'vice-ativo' || t.dataset.campo === 'vice-nome') {
+    if (bloqueado()) return;
+    const atual = alocacao(store.db, store.anoId, t.dataset.cong)?.vice_dirigente;
+    const nome = t.type === 'checkbox' ? (t.checked ? atual ?? '' : null) : limparNome(t.value);
+    if ((atual ?? null) === nome) return;
+    store.acao({ tipo: 'rpc', fn: 'definir_vice_dirigente', args: {
+      p_ano_id: store.anoId, p_congregacao_id: t.dataset.cong, p_nome: nome,
+    } });
+    return;
+  }
   const id = t.dataset.id;
   const v = t.type === 'checkbox' ? t.checked : t.value.trim();
   const mapa = {
@@ -1536,6 +1556,7 @@ function descrever(a) {
         const partes = [];
         if (a.antes.pessoa_id !== a.depois.pessoa_id) partes.push(`${nomeP(a.antes.pessoa_id)} → ${nomeP(a.depois.pessoa_id)}`);
         if (a.antes.situacao !== a.depois.situacao) partes.push(`${SITUACOES[a.antes.situacao] || a.antes.situacao} → ${SITUACOES[a.depois.situacao] || a.depois.situacao}`);
+        if ((a.antes.vice_dirigente ?? null) !== (a.depois.vice_dirigente ?? null)) partes.push(a.depois.vice_dirigente ? 'vice-dirigente: ' + a.depois.vice_dirigente : 'vice-dirigente atualizado');
         if (!partes.length && (a.antes.observacao || null) !== (a.depois.observacao || null))
           return `${nomeC(x.congregacao_id)} (${ano}): ${a.depois.observacao ? 'anotação salva' : 'anotação apagada'}`;
         return `${nomeC(x.congregacao_id)} (${ano}): ${partes.join('; ')}`;

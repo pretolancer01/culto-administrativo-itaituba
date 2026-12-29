@@ -120,6 +120,7 @@ function blocoCongregacoes(lista, branco, cfg, word = false) {
         <div class="nome"><b class="numero-area">${numero(c)}</b> <h2>${esc(c.nome)}</h2>
           ${destaque ? '<em>SEDE</em>' : ''}</div>
         <div class="linha">Dirigente <span>${branco ? '' : esc(nome)}</span></div>
+        ${!branco && c.vice_dirigente ? `<div class="linha">Vice <span>${esc(c.vice_dirigente)}</span></div>` : ''}
         <div class="linha">Contato <span></span></div>
         <div class="obs pauta-obs">Observações <span></span></div>
         ${linhas <= 5 ? '<div class="obs"><span></span></div>' : ''}

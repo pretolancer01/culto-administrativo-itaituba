@@ -209,6 +209,12 @@ function gravarAlocacao(db, anoId, congId, pessoaId, situacao) {
 const nomeCong = (db, id) => porId(db.congregacoes, id)?.nome ?? null;
 
 export const rpc = {
+  definir_vice_dirigente(db, { p_ano_id, p_congregacao_id, p_nome }) {
+    exigirAberto(db, p_ano_id);
+    const al = alocacao(db, p_ano_id, p_congregacao_id);
+    if (al) al.vice_dirigente = p_nome;
+    else if (p_nome !== null) gravarAlocacao(db, p_ano_id, p_congregacao_id, null, 'aguardando').vice_dirigente = p_nome;
+  },
   definir_dirigente(db, { p_ano_id, p_congregacao_id, p_nome, p_pessoa_id }) {
     const ano = exigirAberto(db, p_ano_id);
     const nome = limparNome(p_nome);
@@ -452,6 +458,7 @@ export function listaFinal(db, anoId) {
       const al = alocacao(db, anoId, c.id);
       const p = al?.pessoa_id ? porId(db.pessoas, al.pessoa_id) : null;
       return { nome: c.nome, area: c.area || null, ordem: c.ordem,
+               vice_dirigente: al?.vice_dirigente || null,
                dirigente: p ? nomeComCargo(p) : null,
                situacao: al?.situacao || 'aguardando' };
     }),

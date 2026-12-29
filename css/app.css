@@ -615,3 +615,7 @@ body { overflow-wrap: break-word; }
   .cal-mes, .cal-lista { padding: .75rem; }
   .cal-modos button { padding: .6rem .8rem; }
 }
+
+.cong-vice { margin-top: .5rem; overflow-wrap: anywhere; }
+.cong-vice label { display: flex; align-items: center; gap: .45rem; }
+.cong-vice input[type=checkbox] { margin: 0; width: 1.1rem; height: 1.1rem; flex: none; }
