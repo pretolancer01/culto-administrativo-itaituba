@@ -620,6 +620,10 @@ body { overflow-wrap: break-word; }
 .cong-vice label { display: flex; align-items: center; gap: .45rem; }
 .cong-vice input[type=checkbox] { margin: 0; width: 1.1rem; height: 1.1rem; flex: none; }
 
-.vice-resultados { display: grid; gap: .3rem; margin-top: .25rem; }
-.vice-resultados:empty { display: none; }
-.vice-resultados button { text-align: left; white-space: normal; }
+.busca-obreiros-resultados { display: grid; gap: .3rem; margin-top: .25rem; }
+.busca-obreiros-resultados:empty { display: none; }
+.busca-obreiros-resultados button { text-align: left; white-space: normal; }
+
+.dep-lider { flex-wrap: wrap; }
+.dep-lider .in-lider { flex: 1 1 9rem; min-width: 0; }
+.dep-lider .busca-obreiros-resultados { flex: 0 0 100%; order: 1; }

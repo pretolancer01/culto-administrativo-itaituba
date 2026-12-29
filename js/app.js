@@ -346,7 +346,7 @@ function render() {
       el.value = foco.valor; el.focus();
       try { el.setSelectionRange(foco.ini, foco.fim); } catch {}
       if (foco.lista) abrirSugestoes(el);
-      if (el.matches('[data-vice-busca]')) sugerirVice(el);
+      if (el.matches('[data-vice-busca], .in-lider')) sugerirObreiros(el);
     }
   }
   if (aba === 'mais' && !leitura()) carregarListasMais();
@@ -594,7 +594,7 @@ function cartaoCongregacao(l, num, prev, ano) {
         ${vice != null ? `${viceNome ? '<p class="dica">' + h(viceNome) + '</p>' : ''}
           <input type="search" aria-label="Buscar vice-dirigente para ${h(c.nome)}" placeholder="Buscar no cadastro de obreiros"
             maxlength="150" data-vice-busca data-foco="vice-${c.id}" data-cong="${c.id}" autocomplete="off">
-          <div class="vice-resultados"></div>` : ''}
+          <div class="busca-obreiros-resultados"></div>` : ''}
       </div>`;
   let depois;
   if (p && sit === 'permanece') depois = `<div class="dest dest-fica"><span class="dest-rot">✓ Fica</span><b>${h(nomeComCargo(p))}</b> ${seloPromocao(p)}</div>`;
@@ -746,7 +746,7 @@ function definirDirigente(congId, nome, pessoaId) {
 
 const conteudo = $('#conteudo');
 conteudo.addEventListener('input', e => {
-  if (e.target.matches('[data-vice-busca]')) sugerirVice(e.target);
+  if (e.target.matches('[data-vice-busca], .in-lider')) sugerirObreiros(e.target);
   if (e.target.matches('.in-dirigente')) abrirSugestoes(e.target);
   if (e.target.id === 'busca') { ui.busca = e.target.value; render(); }
   if (e.target.id === 'busca-obreiro') { ui.obBusca = e.target.value; render(); }
@@ -773,7 +773,12 @@ conteudo.addEventListener('focusout', e => {
     if (limparNome(e.target.value)) toast('Nome não confirmado. Para gravar, escolha na lista ou pressione Enter.', { tempo: 4000 });
     e.target.value = '';
   }, 150);
-  if (e.target.matches('.in-lider')) salvarLider(e.target);
+  if (e.target.matches('.in-lider') && !e.relatedTarget?.closest('.busca-obreiros-resultados')) {
+    const campo = e.target;
+    const pessoa = pessoaPorNome(store.db, campo.value);
+    if (pessoa && pessoa.ativo !== false) salvarLider(campo, pessoa);
+    $('.busca-obreiros-resultados', campo.parentElement)?.replaceChildren();
+  }
 });
 
 conteudo.addEventListener('change', e => {
@@ -922,45 +927,45 @@ function telaDepartamentos() {
           <small class="dica">${ls.length} líder${ls.length === 1 ? '' : 'es'}</small></div>
         ${d.pendente && d.observacao ? `<div class="dep-pend">${h(d.observacao)}</div>` : ''}
         ${ls.map(l => { const p = l.pessoa_id ? porId(db.pessoas, l.pessoa_id) : null; return `<div class="dep-lider">
-          <input class="in-lider" list="lista-obreiros" data-foco="lider-${l.id}" data-lider="${l.id}" data-dep="${d.id}" value="${h(l.nome)}" autocapitalize="words" aria-label="Líder de ${h(d.nome)}">
+          <input class="in-lider" data-foco="lider-${l.id}" data-lider="${l.id}" data-dep="${d.id}" value="${h(l.nome)}" autocapitalize="words" aria-label="Líder de ${h(d.nome)}"><div class="busca-obreiros-resultados"></div>
           ${p?.cargo ? `<span class="cargo cargo-lider" title="${h(p.cargo)}">${h(sigla(p.cargo))}</span>` : ''}
           <button class="btn btn-icone" data-acao="lider-remover" data-lider="${l.id}" title="Remover líder">✕</button></div>`; }).join('')}
-        ${extra ? `<div class="dep-lider"><input class="in-lider" list="lista-obreiros" data-foco="novo-${d.id}" data-dep="${d.id}" placeholder="Nome do líder" autocapitalize="words" aria-label="Novo líder de ${h(d.nome)}"></div>` : ''}
+        ${extra ? `<div class="dep-lider"><input class="in-lider" data-foco="novo-${d.id}" data-dep="${d.id}" placeholder="Nome do líder" autocapitalize="words" aria-label="Novo líder de ${h(d.nome)}"><div class="busca-obreiros-resultados"></div></div>` : ''}
         ${!extra ? `<button class="btn btn-peq" data-acao="lider-mais" data-dep="${d.id}">＋ Adicionar líder</button>` : ''}
       </div>`;
     }).join('')}
     ${ui.editarDeps ? `<button class="btn" data-acao="dep-adicionar" data-tipo="${tipo}">＋ Novo em “${titulo}”</button>` : ''}`;
   };
-  const lista = trava ? '' : `<datalist id="lista-obreiros">${db.pessoas.filter(p => p.ativo !== false)
-    .map(p => `<option value="${h(p.nome)}">${h(p.cargo || '')}</option>`).join('')}</datalist>`;
   return `
   <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
     <h2 class="titulo" style="margin:0">Departamentos</h2>
     ${leitura() ? '' : `<button class="btn ${ui.editarDeps ? 'btn-primario' : ''}" data-acao="dep-editar">${ui.editarDeps ? '✓ Concluir edição' : '✎ Editar departamentos'}</button>`}
   </div>
-  ${trava ? '' : '<p class="dica">Digite o nome do líder: a lista sugere os obreiros cadastrados (o cargo sai no documento). Use “Adicionar líder” quando houver mais de um.</p>'}
-  ${lista}
+  ${trava ? '' : '<p class="dica">Digite parte do nome e escolha o obreiro na lista. Use “Adicionar líder” quando houver mais de um.</p>'}
   <div class="colunas colunas-3">
     ${TIPOS_DEP.map(([t, titulo]) => `<div>${bloco(t, titulo)}${t === 'diretoria' && !trava ? '<button class="btn btn-peq" data-acao="vice-adicionar" style="margin-top:.4rem">＋ Vice-presidente</button>' : ''}</div>`).join('')}
   </div>`;
 }
 
-function salvarLider(input) {
+function salvarLider(input, p = null) {
   if (bloqueado()) return;
   const nome = limparNome(input.value);
   const id = input.dataset.lider, depId = input.dataset.dep;
-  const p = nome ? pessoaPorNome(store.db, nome) : null;
   const pessoa_id = p?.id || null;
   const nomeFinal = p ? p.nome : nome;
   const dep = porId(store.db.departamentos, depId || porId(store.db.lideres, id)?.departamento_id)?.nome || 'o departamento';
+  if (pessoa_id && lideresDe(store.db, store.anoId, depId).some(l => l.id !== id && l.pessoa_id === pessoa_id)) {
+    toast('Este obreiro já é líder neste departamento.', { erro: true });
+    return;
+  }
   const fora = p ? '' : ' (nome fora do cadastro de obreiros)';
   if (id) {
     const l = porId(store.db.lideres, id);
     if (!l || (l.nome === nomeFinal && (l.pessoa_id || null) === pessoa_id)) return;
-    if (!nome) return tirarLider(id);
+    if (!nome && !p) return;
     store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome: nomeFinal, pessoa_id } });
     toast(`Líder de ${dep}: ${nomeFinal}${fora}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome: l.nome, pessoa_id: l.pessoa_id || null } }) } });
-  } else if (nome) {
+  } else if (nome || p) {
     const ordem = Math.max(0, ...lideresDe(store.db, store.anoId, depId).map(l => l.ordem || 0)) + 1;
     ui.novosLideres.delete(depId);
     const novo = uuid();
@@ -975,7 +980,16 @@ function tirarLider(id) {
   store.acao({ tipo: 'delete', tabela: 'lideres', id });
   toast(`${l.nome} saiu de ${dep}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'upsert', tabela: 'lideres', linha }) } });
 }
-conteudo.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('.in-lider')) { e.preventDefault(); e.target.blur(); } });
+conteudo.addEventListener('keydown', e => {
+  const campo = e.target;
+  if (e.key !== 'Enter' || !campo.matches('.in-lider') || bloqueado()) return;
+  e.preventDefault();
+  const pessoa = pessoaPorNome(store.db, campo.value);
+  const resultados = $('.busca-obreiros-resultados', campo.parentElement);
+  if (pessoa && pessoa.ativo !== false) salvarLider(campo, pessoa);
+  else if (resultados.querySelector('button')) resultados.querySelector('button').focus();
+  else salvarLider(campo);
+});
 // nome digitado igual ao do cadastro: puxa o nome completo e grava na hora (sem precisar de Enter)
 conteudo.addEventListener('input', e => {
   const i = e.target;
@@ -999,14 +1013,15 @@ function salvarVice(anoId, congregacaoId, ativo, pessoaId) {
   } });
 }
 
-function sugerirVice(campo) {
+function sugerirObreiros(campo) {
   const busca = normalizar(campo.value);
-  const resultados = $('.vice-resultados', campo.parentElement);
+  const resultados = $('.busca-obreiros-resultados', campo.parentElement);
   if (busca.length < 2) { resultados.replaceChildren(); return; }
   const nomes = store.db.pessoas.filter(p => p.ativo !== false &&
     normalizar([p.nome, p.nome_completo].filter(Boolean).join(' ')).includes(busca)).slice(0, 10);
+  const acao = campo.matches('.in-lider') ? 'lider-escolher' : 'vice-escolher';
   resultados.innerHTML = nomes.length ? nomes.map(p =>
-    `<button type="button" class="btn btn-peq" data-acao="vice-escolher" data-cong="${campo.dataset.cong}"
+    `<button type="button" class="btn btn-peq" data-acao="${acao}" data-cong="${campo.dataset.cong || ''}"
       data-pessoa="${p.id}">${h(nomeNoAno(store.db, p, store.anoId))}${p.nome_completo && p.nome_completo !== p.nome ? ' · ' + h(p.nome_completo) : ''}</button>`
   ).join('') : '<p class="dica">Nenhum obreiro encontrado.</p>';
 }
@@ -1052,6 +1067,12 @@ function reordenar(lista, tabela, id, delta) {
 // ======================================================== ações (botões)
 const ACOES = {
   ...calendario.acoes,
+  'lider-escolher': t => {
+    if (bloqueado()) return;
+    const pessoa = porId(store.db.pessoas, t.dataset.pessoa);
+    const campo = $('.in-lider', t.closest('.dep-lider'));
+    if (pessoa && pessoa.ativo !== false) salvarLider(campo, pessoa);
+  },
   'vice-escolher': async t => {
     if (bloqueado()) return;
     const anoId = store.anoId;
