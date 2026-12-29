@@ -92,3 +92,8 @@
 .folha-area .obs span { flex: 1; border-bottom: .25mm solid #8d9a9f; min-height: 6.9mm; }
 .folha-area footer { border-top: .4mm solid var(--cor); padding-top: 2.8mm; color: #455760; font-size: 8.5pt; margin-top: 3mm; }
 .folha-area footer strong { color: var(--cor); }
+
+.folha-area:first-child { break-before: auto; }
+.folha-departamentos .titulo-area h1 { font-size: 24pt; }
+.folha-departamentos .blocos { grid-auto-rows: minmax(0, 1fr); }
+.folha-departamentos .linha span { line-height: 1.45; }

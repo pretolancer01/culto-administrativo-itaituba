@@ -35,17 +35,6 @@ function rodape(rascunho) {
   return `<footer class="doc-rodape">${esc(txt)}</footer>`;
 }
 
-function linha(numero, rotulo, valores, { branco = false } = {}) {
-  const lista = (Array.isArray(valores) ? valores : [valores]).filter(Boolean);
-  const valor = lista.length ? lista.map(v => `<span>${esc(v)}</span>`).join('') : '<span class="a-definir">—</span>';
-  return `<div class="item${branco ? ' item-branco' : ''}">
-    ${numero != null ? `<span class="item-num">${numero}.</span>` : ''}
-    <span class="item-rotulo">${esc(rotulo)}</span>
-    <span class="item-pontos"></span>
-    ${branco ? '' : `<span class="item-valor">${valor}</span>`}
-  </div>`;
-}
-
 // A ordem vem da lista oficial e deve sobreviver a filtros e mudanças de área.
 function numerosCongregacoes(congregacoes) {
   const numeros = new Map();
@@ -110,9 +99,6 @@ function blocoCongregacoes(lista, branco, cfg, word = false) {
     const indice = Number(area.match(/\d+/)?.[0]) - 1;
     const cor = CORES_AREAS[indice] || '#28538b';
     const linhas = Math.ceil(itens.length / 2);
-    const sede = esc(grupo[0].nome);
-    const titulo = esc(cfg.titulo_documento || 'Culto Administrativo');
-    const subtitulo = branco ? 'Folha de anotações' : 'Lista preenchida';
     const blocos = itens.map((c, i) => {
       const nome = c.dirigente || (c.situacao === 'vago' ? 'Vaga' : 'A definir');
       const destaque = inicio === 0 && i === 0;
@@ -121,29 +107,38 @@ function blocoCongregacoes(lista, branco, cfg, word = false) {
           ${destaque ? '<em>SEDE</em>' : ''}</div>
         <div class="linha">Dirigente <span>${branco ? '' : esc(nome)}</span></div>
         ${!branco && c.vice_dirigente ? `<div class="linha">Vice <span>${esc(c.vice_dirigente)}</span></div>` : ''}
-        <div class="linha">Contato <span></span></div>
         <div class="obs pauta-obs">Observações <span></span></div>
         ${linhas <= 5 ? '<div class="obs"><span></span></div>' : ''}
       </div>`;
     });
-    const logo = cfg.logo || (word ? '' : LOGO_PADRAO);
-    const cab = `<header>${logo ? `<img src="${esc(logo)}" alt="">` : ''}
-      <div>${titulo} · ${esc(lista.ano)}<small>${subtitulo}</small></div></header>
-      <div class="titulo-area"><h1>${esc(area)}</h1><div>Dirigentes das Congregações
-      <small>${grupo.length} ${grupo.length === 1 ? 'congregação' : 'congregações'} · Sede em ${sede}</small></div></div>`;
-    const fim = `<footer><strong>${esc(area)} / ${sede}</strong>
-      <span>${esc(cfg.nome_igreja)}</span><span>${pagina + 1} de ${folhas.length}</span></footer>`;
-    if (word) {
-      // O Word interpreta tabelas no HTML exportado, mas ignora CSS Grid.
-      const pares = blocos.slice(0, linhas).map((bloco, i) =>
-        `<tr><td>${bloco}</td><td>${blocos[i + linhas] || ''}</td></tr>`).join('');
-      return `<div class="area-word" style="color:${cor};${pagina ? 'page-break-before:always' : ''}">
-        ${cab}<table style="width:100%;table-layout:fixed">${pares}</table>${fim}</div>`;
-    }
-    return `<section class="folha-area" style="--cor:${cor}">${cab}
-      <div class="blocos" style="grid-template-rows:repeat(${linhas},1fr)">${blocos.join('')}</div>
-      ${fim}</section>`;
+    return folhaFichas(cfg, lista, branco, word, {
+      titulo: area, secao: 'Dirigentes das Congregações', cor, blocos,
+      detalhe: grupo.length + (grupo.length === 1 ? ' congregação' : ' congregações') + ' · Sede em ' + grupo[0].nome,
+      identificacao: area + ' / ' + grupo[0].nome,
+      pagina: pagina + 1 + ' de ' + folhas.length,
+    });
   }).join('');
+}
+
+function folhaFichas(cfg, lista, branco, word, { titulo, secao, cor, blocos, detalhe, identificacao, pagina, departamento }) {
+  const linhas = Math.ceil(blocos.length / 2);
+  const logo = cfg.logo || (word ? '' : LOGO_PADRAO);
+  const subtitulo = branco ? 'Folha de anotações' : 'Lista preenchida';
+  const cab = `<header>${logo ? `<img src="${esc(logo)}" alt="">` : ''}
+    <div>${esc(cfg.titulo_documento || 'Culto Administrativo')} · ${esc(lista.ano)}<small>${subtitulo}</small></div></header>
+    <div class="titulo-area"><h1>${esc(titulo)}</h1><div>${esc(secao)}<small>${esc(detalhe)}</small></div></div>`;
+  const fim = `<footer><strong>${esc(identificacao)}</strong>
+    <span>${esc(cfg.nome_igreja)}</span><span>${esc(pagina)}</span></footer>`;
+  if (word) {
+    // O Word interpreta tabelas no HTML exportado, mas ignora CSS Grid.
+    const pares = blocos.slice(0, linhas).map((bloco, i) =>
+      `<tr><td>${bloco}</td><td>${blocos[i + linhas] || ''}</td></tr>`).join('');
+    return `<div class="area-word" style="color:${cor};">
+      ${cab}<table style="width:100%;table-layout:fixed">${pares}</table>${fim}</div>`;
+  }
+  return `<section class="folha-area${departamento ? ' folha-departamentos' : ''}" style="--cor:${cor}">${cab}
+    <div class="blocos" style="grid-template-rows:repeat(${linhas},1fr)">${blocos.join('')}</div>
+    ${fim}</section>`;
 }
 
 // Promoções do ano: "Dc. Fulano — Diácono → Presbítero"
@@ -156,30 +151,53 @@ function blocoPromocoes(promocoes) {
   return `<section class="secao"><h2>Promoções</h2>${itens}</section>`;
 }
 
-function blocoDepartamentos(titulo, deps, branco) {
-  if (!deps.length) return '';
-  const itens = deps.map(d => branco
-    ? linha(null, d.nome, null, { branco: true })
-    : linha(null, d.nome, d.lideres.length ? d.lideres : (d.pendente ? ['a definir'] : ['A definir']))).join('');
-  return `<section class="secao"><h2>${esc(titulo)}</h2>${itens}</section>`;
+const SECOES_DEPARTAMENTOS = {
+  diretoria: { titulo: 'Diretoria Geral', cor: '#126253' },
+  administrativa: { titulo: 'Área Administrativa', cor: '#975b12' },
+  geral: { titulo: 'Departamentos Gerais', cor: '#28538b' },
+  local: { titulo: 'Templo Central — Departamentos Locais', cor: '#634979' },
+};
+
+function blocoDepartamentos(lista, tipo, branco, cfg, word = false) {
+  const departamentos = lista.departamentos.filter(d => d.tipo === tipo);
+  const { titulo, cor } = SECOES_DEPARTAMENTOS[tipo];
+  const grupos = [];
+  let custo = 0;
+  for (const dep of departamentos) {
+    const peso = branco ? 1 : Math.max(1, Math.ceil((dep.lideres?.length || 0) / 2));
+    if (!grupos.length || custo + peso > 8) { grupos.push([]); custo = 0; }
+    grupos.at(-1).push(dep);
+    custo += peso;
+  }
+  return grupos.map((grupo, indice) => folhaFichas(cfg, lista, branco, word, {
+    titulo, secao: tipo === 'local' ? 'Templo Central' : 'Responsáveis',
+    cor, departamento: true, detalhe: dataPorExtenso(lista.data_culto),
+    identificacao: titulo, pagina: indice + 1 + ' de ' + grupos.length,
+    blocos: grupo.map(d => {
+      const lideres = d.lideres?.length ? d.lideres : ['A definir'];
+      return `<div class="registro-area">
+        <div class="nome"><h2>${esc(d.nome)}</h2></div>
+        <div class="linha">Responsáveis <span>${branco ? '' : lideres.map(esc).join('<br>')}</span></div>
+        <div class="obs pauta-obs">Observações <span></span></div>
+        <div class="obs"><span></span></div>
+      </div>`;
+    }),
+  })).join('');
 }
 
 export function montarDocumento(db, anoId, { modo = 'final', lista = null } = {}) {
   const cfg = db.configuracoes || {};
   lista = listaParaImprimir(db, anoId, lista);
   const branco = modo === 'branco';
-  const diretoria = lista.departamentos.filter(d => d.tipo === 'diretoria');
-  const administrativa = lista.departamentos.filter(d => d.tipo === 'administrativa');
-  const gerais = lista.departamentos.filter(d => d.tipo === 'geral');
-  const locais = lista.departamentos.filter(d => d.tipo === 'local');
+  const temDepartamentos = lista.departamentos.length > 0;
   return `
   <article class="documento ${branco ? 'documento-branco' : 'documento-final'}">
-    ${cabecalho(cfg, lista, branco ? 'Folha de anotações' : 'Lista preenchida')}
-    ${blocoDepartamentos('Diretoria Geral', diretoria, branco)}
-    ${blocoDepartamentos('Área Administrativa', administrativa, branco)}
+    ${temDepartamentos || lista.congregacoes.length ? '' : cabecalho(cfg, lista, branco ? 'Folha de anotações' : 'Lista preenchida')}
+    ${blocoDepartamentos(lista, 'diretoria', branco, cfg)}
+    ${blocoDepartamentos(lista, 'administrativa', branco, cfg)}
     ${blocoCongregacoes(lista, branco, cfg)}
-    ${blocoDepartamentos('Departamentos Gerais', gerais, branco)}
-    ${blocoDepartamentos('Templo Central — Departamentos Locais', locais, branco)}
+    ${blocoDepartamentos(lista, 'geral', branco, cfg)}
+    ${blocoDepartamentos(lista, 'local', branco, cfg)}
     ${branco ? '' : blocoPromocoes(lista.promocoes)}
     ${branco ? '' : `
     <div class="assinatura">
@@ -206,33 +224,14 @@ const TITULO_PARTE = {
 export function montarPlanilhaWord(db, anoId, { parte = 'dirigentes', preenchida = false, logo = '', lista = null } = {}) {
   const cfg = db.configuracoes || {};
   lista = listaParaImprimir(db, anoId, lista);
-  const valorDep = d => preenchida ? (d.lideres.map(esc).join('<br>') || 'A definir') : '';
-
-  const dep = (d) => `<tr><td class="rot">${esc(d.nome)}</td><td class="vaga">${valorDep(d)}&nbsp;</td></tr>`;
-  const secaoDep = (titulo, deps) => !deps.length ? '' : `
-    <tr><td colspan="2" class="faixa">${esc(titulo)}</td></tr>
-    ${deps.map(dep).join('')}`;
-  const tabelaDep = (titulo, deps) => deps.length ? `<table class="tab">
-    <colgroup><col style="width:44%"><col style="width:56%"></colgroup>
-    <tr class="cab"><td>DEPARTAMENTO</td><td>${preenchida ? 'RESPONSÁVEL' : 'ANOTAÇÃO'}</td></tr>
-    ${secaoDep(titulo, deps)}</table>` : '';
-
-  const agora = new Date();
   const ano = lista.ano ?? '';
-  const data = dataPorExtenso(lista.data_culto);
-  const titulo = esc(TITULO_PARTE[parte] || '') + (ano ? ` – ${ano}` : '');
+  const titulo = esc(TITULO_PARTE[parte] || '') + (ano ? ' – ' + ano : '');
   const subtitulo = preenchida ? 'Lista preenchida' : 'Folha de anotações';
-
-  let corpo = '';
-  if (parte === 'dirigentes') {
-    corpo = blocoCongregacoes(lista, !preenchida, { ...cfg, logo: logo || cfg.logo }, true);
-  } else if (parte === 'departamentos') {
-    corpo = tabelaDep('Diretoria Geral', lista.departamentos.filter(d => d.tipo === 'diretoria'))
-      + tabelaDep('Área Administrativa', lista.departamentos.filter(d => d.tipo === 'administrativa'))
-      + tabelaDep('Departamentos Gerais', lista.departamentos.filter(d => d.tipo === 'geral'));
-  } else {
-    corpo = tabelaDep('Templo Central — Departamentos Locais', lista.departamentos.filter(d => d.tipo === 'local'));
-  }
+  const configuracao = { ...cfg, logo: logo || cfg.logo };
+  const secoes = parte === 'departamentos' ? ['diretoria', 'administrativa', 'geral'] : ['local'];
+  const corpo = parte === 'dirigentes'
+    ? blocoCongregacoes(lista, !preenchida, configuracao, true)
+    : secoes.map(tipo => blocoDepartamentos(lista, tipo, !preenchida, configuracao, true)).join('');
 
   return `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
@@ -241,21 +240,9 @@ export function montarPlanilhaWord(db, anoId, { parte = 'dirigentes', preenchida
   @page WordSection1 { size: 21cm 29.7cm; margin: 1.5cm 1.5cm 1.5cm 1.5cm; }
   div.WordSection1 { page: WordSection1; }
   body { font-family: Arial, Helvetica, sans-serif; color: #000; font-size: 11pt; }
-  table.tab { width: 100%; border-collapse: collapse; margin-bottom: 8pt; }
-  table.tab td { border: 1px solid #000; padding: 3pt 5pt; vertical-align: middle; font-size: 11pt; }
-  table.tab tr.cab td { background: #D9D9D9; font-weight: bold; font-size: 10pt; }
-  td.num { text-align: center; width: 9%; }
-  td.rot { font-weight: bold; }
-  td.vaga { height: 32pt; }
-  td.area { font-weight: bold; color: #000; padding: 4pt 6pt; font-size: 11pt; }
-  td.faixa { background: #784301; color: #fff; font-weight: bold; text-transform: uppercase; letter-spacing: .04em; padding: 4pt 6pt; }
-  span.ant { font-size: 7.5pt; color: #666; }
-  .timbre { width: 100%; border-collapse: collapse; }
-  .timbre td { border: none; padding: 0; }
-  .titulo { text-align: center; font-weight: bold; font-size: 14pt; margin: 10pt 0 2pt; }
-  .sub { text-align: center; font-size: 11pt; margin: 0 0 8pt; color: #333; }
-  .rodape { text-align: center; font-size: 7.5pt; color: #777; margin-top: 10pt; }
   .area-word { font: 11pt Arial; }
+  .area-word + .area-word { page-break-before: always; }
+  .area-word tr { page-break-inside: avoid; }
   .area-word img { width: 42mm; }
   .area-word small, .area-word footer span { display: block; }
   .area-word .titulo-area { font: bold 14pt Georgia; margin-bottom: 4mm; }
@@ -266,15 +253,7 @@ export function montarPlanilhaWord(db, anoId, { parte = 'dirigentes', preenchida
   .area-word footer { font-size: 8pt; }
 </style></head>
 <body><div class="WordSection1">
-${parte === 'dirigentes' ? '' : `<table class="timbre"><tr>
-  <td style="width:30%">${logo ? `<img src="${esc(logo)}" width="90" alt="${esc(cfg.nome_igreja || '')}">` : ''}</td>
-  <td style="text-align:right;font-weight:bold;color:#784301;font-size:12pt">${esc(cfg.nome_igreja || '')}${cfg.subtitulo ? `<br><span style="font-weight:normal;font-style:italic;font-size:10pt">${esc(cfg.subtitulo)}</span>` : ''}</td>
-</tr></table>
-<table style="width:100%;border-collapse:collapse;margin-top:4pt"><tr><td style="height:5pt;background:#a66c14;border:none">&nbsp;</td></tr></table>
-<p class="titulo">${titulo}</p>
-<p class="sub">${esc(data)}${data ? ' · ' : ''}${esc(subtitulo)}</p>`}
-${corpo}
-${parte === 'dirigentes' ? '' : `<p class="rodape">${esc(subtitulo)} — uso interno · gerada em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</p>`}
+  ${corpo || '<p>Nenhum registro para imprimir.</p>'}
 </div></body></html>`;
 }
 

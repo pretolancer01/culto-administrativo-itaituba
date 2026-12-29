@@ -372,7 +372,7 @@ await teste('documento final: timbrado, siglas e ordem das seções', async () =
   await pc.click('[data-modelo=preenchido]');
   await pc.waitForFunction(() => window.__impresso >= 1);
   const doc = await pc.locator('#impressao').innerText();
-  assert.equal(await pc.locator('#impressao .timbre-logo').count(), 1);
+  assert.equal(await pc.locator('#impressao .folha-departamentos header img').count(), 4);
   assert.ok(doc.includes('2 de janeiro de 2027'));
   assert.ok(doc.includes('Pb. Jonas Barbosa') && doc.includes('Pb. Otávio Lima'));
   const i = s => doc.indexOf(s);
@@ -394,7 +394,7 @@ await teste('folha em branco deixa todas as funções livres', async () => {
   const doc = await pc.locator('#impressao').innerText();
   assert.ok(!doc.includes('Benedito Alves') && !doc.includes('Jonas Barbosa'));
   assert.equal(await pc.locator('#impressao .item-valor').count(), 0);
-  assert.equal(await pc.locator('#impressao .pauta-obs').count(), 12);
+  assert.equal(await pc.locator('#impressao .folha-area:not(.folha-departamentos) .pauta-obs').count(), 12);
   await pc.emulateMedia({ media: 'print' });
   await pc.pdf({ path: SAIDA + 'folha-em-branco.pdf', format: 'A4', printBackground: true, preferCSSPageSize: true });
   await pc.emulateMedia({ media: 'screen' });
@@ -414,6 +414,7 @@ await teste('arquivo dos dirigentes (Word): só congregações, sem telefones', 
     const [outro] = await Promise.all([pc.waitForEvent('download'), (async () => { await pc.click(`[data-acao=${acao}]`); await pc.click('[data-modelo=branco]'); })()]);
     assert.match(outro.suggestedFilename(), nome);
     const txt = readFileSync(await outro.path(), 'utf8');
+    assert.ok(txt.includes('pauta-obs') && !txt.includes('Contato'));
     assert.ok(txt.includes(marca), `${acao} traz ${marca}`);
     assert.ok(!txt.includes('Dirigentes das Congregações'), `${acao} não traz as congregações`);
   }
