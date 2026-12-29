@@ -4,7 +4,7 @@
 // Dois jeitos de entrar:
 //  * editor: e-mail e senha (Supabase Auth) — pode alterar
 //  * leitura: código de acesso do pastor — só vê, ao vivo (consulta a cada poucos segundos)
-const TABELAS = ['anos', 'congregacoes', 'pessoas', 'alocacoes', 'departamentos', 'lideres', 'promocoes'];
+const TABELAS = ['anos', 'congregacoes', 'pessoas', 'alocacoes', 'departamentos', 'lideres', 'promocoes', 'eventos_campo'];
 const CHAVE_CODIGO = 'culto-adm-codigo';
 const INTERVALO_LEITURA = 4000;
 
@@ -94,6 +94,20 @@ export function criarBackendSupabase(cfg) {
 
     async executar(op) {
       if (codigo) throw new Error('Modo leitura: este acesso não pode alterar nada.');
+      if (op.tipo === 'evento') {
+        const tabela = sb.from('eventos_campo');
+        const { anterior, novo } = op;
+        if (!anterior) {
+          const { error } = await tabela.insert(novo);
+          erro(error);
+          return;
+        }
+        const acao = novo ? tabela.update({ ...novo, revisao: crypto.randomUUID() }) : tabela.delete();
+        const { data, error } = await acao.eq('id', anterior.id).eq('revisao', anterior.revisao).select('id');
+        erro(error);
+        if (!data.length) throw new Error('O evento mudou em outro aparelho. Atualize a agenda.');
+        return;
+      }
       let r;
       if (op.tipo === 'rpc') r = await sb.rpc(op.fn, op.args);
       else if (op.tabela === 'configuracoes') r = await sb.from('configuracoes').update(op.patch).eq('id', 1);

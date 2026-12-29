@@ -222,6 +222,16 @@ await teste('ACESSO: com o código certo, o pastor (sem login) vê os dados', as
   assert.equal(r.db.auditoria, undefined, 'histórico não vai para o pastor');
   const r2 = (await um(`select leitura_dados($1, $2) as r`, [codigo, r.versao])).r;
   assert.equal(r2.sem_mudanca, true);
+  await assert.rejects(q("select * from eventos_campo"), /permission denied/);
+  await comoUsuario('elias@exemplo.com');
+  const evento = await um("insert into eventos_campo(id,data,titulo,tipo) values(gen_random_uuid(),'2027-04-18','Encontro',1) returning id");
+  assert.equal((await um("select dados_completos() as dados")).dados.eventos_campo.length, 1);
+  await comoUsuario('', 'anon');
+  const mudanca = await um("select leitura_dados($1,$2) as r", [codigo, r.versao]);
+  assert.equal(mudanca.r.db.eventos_campo[0].titulo, 'Encontro');
+  await comoUsuario('elias@exemplo.com');
+  await q("delete from eventos_campo where id=$1", [evento.id]);
+  await comoUsuario('', 'anon');
 });
 
 await teste('ACESSO: o pastor não altera nada', async () => {

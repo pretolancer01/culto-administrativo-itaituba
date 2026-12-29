@@ -585,6 +585,28 @@ await teste('layout do tablet deitado: menu na lateral e duas colunas de congreg
   assert.ok(Math.abs(deps[0] - deps[1]) < 5, 'departamentos em uma coluna no tablet');
   await c.close();
 });
+await teste('agenda do campo: ano inteiro e cadastro no celular', async () => {
+  const pagina = await browser.newPage({ viewport: CELULAR, hasTouch: true });
+  try {
+    await pagina.goto(URL_APP);
+    await pagina.click('#trocar-entrada');
+    await pagina.fill('#form-login [name=email]', 'agenda@example.test');
+    await pagina.fill('#form-login [name=senha]', 'demo1234');
+    await pagina.click('#form-login [type=submit]');
+    await pagina.click('[data-aba=calendario]');
+    assert.equal(await pagina.locator('.cal-mes').count(), 1);
+    await pagina.click('[data-acao=cal-ano]');
+    assert.equal(await pagina.locator('[data-acao=cal-dia]').count(), 365);
+    await pagina.click('[data-mes="2"][data-dia="5"]');
+    await pagina.click('[data-acao=cal-novo]');
+    assert.equal(await pagina.inputValue('#dialogo [name=data]'), '2027-03-05');
+    await pagina.fill('#dialogo [name=titulo]', 'Reunião do campo');
+    await pagina.click('#dialogo button[value=ok]');
+    await pagina.getByText('Reunião do campo').waitFor();
+    assert.ok(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  } finally { await pagina.close(); }
+});
+
 await teste('layout do celular: menu embaixo', async () => {
   const { c, p } = await capturas('celular', CELULAR);
   const menu = await p.locator('#abas').boundingBox();

@@ -562,3 +562,56 @@ body { overflow-wrap: break-word; }
 /* líder: campo ocupa a linha toda e mostra o nome inteiro ao tocar (nome longo não fica escondido) */
 .in-lider { width: 100%; min-width: 0; text-overflow: ellipsis; }
 .in-lider:focus { text-overflow: clip; }
+
+/* Calendário anual do campo (2027) */
+.calendario { --verde: #136258; color: #203b3c; }
+.cal-cab, .cal-barra, .cal-nav, .cal-nome, .cal-legenda, .cal-acoes { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.cal-cab, .cal-nome, .cal-barra { justify-content: space-between; }
+.cal-cab h2 { font: bold clamp(1.6rem, 4vw, 2.15rem) Georgia; margin: 0; color: #184e46; }
+.cal-cab p { margin: .25rem 0; color: #536b68; }
+.cal-cab .btn { background: var(--verde); border-color: var(--verde); }
+.cal-barra { margin: 1rem 0 .8rem; }
+.cal-modos { display: flex; padding: 3px; border-radius: .7rem; background: #e5ebe5; }
+.calendario button:not(.btn) { border: 0; cursor: pointer; background: transparent; font: inherit; color: var(--verde); }
+.cal-modos button, .cal-nav button { padding: .5rem 1.1rem; border-radius: .5rem; }
+.calendario button[aria-pressed=true] { background: var(--verde); color: white; }
+.calendario select { width: auto; min-height: 42px; padding: .5rem; }
+.cal-legenda { font-size: .83rem; margin-bottom: 1rem; gap: .45rem .9rem; }
+.calendario i { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; }
+.cor-0 { background: #197466; }
+.cor-1 { background: #ba670d; }
+.cor-2 { background: #6046b0; }
+.cor-3 { background: #246ea3; }
+.cor-4 { background: #ba426a; }
+.cal-ano, .cal-detalhe { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.cal-mes, .cal-lista { padding: 1rem; border: 1px solid #dadfd7; background: white; border-radius: 1rem; min-width: 0; }
+.calendario .cal-nome:not(.btn) { width: 100%; font: bold 1.25rem Georgia; margin-bottom: 1rem; padding: 0; text-transform: capitalize; }
+.cal-nome small { font: .8rem Arial; text-transform: none; }
+.cal-grade { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); text-align: center; }
+.cal-grade b { font-size: .76rem; color: #667772; padding-bottom: .5rem; }
+.calendario .cal-grade button { position: relative; color: #223839; padding: .4rem 0 .7rem; min-height: 37px; border-radius: .45rem; font-size: .92rem; }
+.cal-grade button:hover { box-shadow: inset 0 0 0 1px #428c80; }
+.cal-grade button span { position: absolute; bottom: 3px; display: flex; justify-content: center; gap: 2px; width: 100%; }
+.cal-grade i { width: 5px; height: 5px; }
+.cal-grade button[aria-pressed=true] i { background: white; }
+.cal-nav { justify-content: center; margin: 1rem 0; }
+.cal-nav select { text-transform: capitalize; font-weight: bold; }
+.calendario .cal-nav button:not(.btn) { font: 1.6rem Arial; }
+.cal-nav button:disabled { opacity: .3; }
+.cal-detalhe { align-items: start; }
+.cal-detalhe .cal-grade button { min-height: 44px; }
+.cal-lista h3 { margin: .25rem 0 .8rem; font: bold 1.3rem Georgia; }
+.cal-evento { display: grid; grid-template-columns: 3rem 1fr; gap: .65rem; padding: 1rem 0; border-top: 1px solid #e5e8e1; overflow-wrap: anywhere; }
+.cal-data { font: bold 1.5rem Georgia; color: var(--verde); text-align: center; }
+.cal-evento small { display: block; font: .8rem Arial; color: #526964; }
+.cal-evento strong { display: block; margin: .4rem 0; }
+.cal-evento span, .cal-evento p { font-size: .9rem; }
+.cal-acoes { margin-top: .5rem; }
+.cal-acoes button { padding: .5rem 0; }
+.calendario .cal-acoes button:last-child { color: #a53636; }
+@media(max-width: 599px) {
+  .abas.com-calendario { grid-template-columns: repeat(7,minmax(0,1fr)); }
+  .abas.com-calendario button { font-size: clamp(.55rem,2.35vw,.68rem); }
+  .cal-mes, .cal-lista { padding: .75rem; }
+  .cal-modos button { padding: .6rem .8rem; }
+}

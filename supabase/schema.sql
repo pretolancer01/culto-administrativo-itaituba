@@ -1097,6 +1097,34 @@ language sql stable security definer set search_path = public as $$
   from anos a where a.id = p_ano_id
 $$;
 
+-- Agenda compartilhada do campo, independente do fechamento dos anos.
+create table if not exists public.eventos_campo (
+  id uuid primary key,
+  data date not null check (data >= date '2027-01-01' and data < date '2028-01-01'),
+  hora text not null default '' check (hora = '' or hora ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
+  titulo varchar(90) not null check (length(trim(titulo)) > 0),
+  local varchar(100) not null default '',
+  nota varchar(400) not null default '',
+  tipo smallint not null check (tipo between 0 and 4),
+  revisao uuid not null default gen_random_uuid()
+);
+alter table public.eventos_campo enable row level security;
+revoke all on public.eventos_campo from anon, public;
+grant select, insert, update, delete on public.eventos_campo to authenticated;
+drop policy if exists somente_autorizados on public.eventos_campo;
+create policy somente_autorizados on public.eventos_campo for all to authenticated
+  using ((select public.autorizado())) with check ((select public.autorizado()));
+drop trigger if exists auditoria_eventos on public.eventos_campo;
+create trigger auditoria_eventos after insert or update or delete on public.eventos_campo
+  for each row execute function public.registrar_auditoria();
+do $$ begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime'
+                     and schemaname = 'public' and tablename = 'eventos_campo') then
+    alter publication supabase_realtime add table public.eventos_campo;
+  end if;
+end $$;
+
 create or replace function public.dados_completos() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
@@ -1111,6 +1139,7 @@ begin
     'alocacoes',     (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from alocacoes t),
     'departamentos', (select coalesce(jsonb_agg(to_jsonb(t) order by tipo, ordem), '[]') from departamentos t),
     'lideres',       (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from lideres t),
+    'eventos_campo', (select coalesce(jsonb_agg(to_jsonb(t) order by data, hora), '[]') from eventos_campo t),
     'promocoes',     (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from promocoes t));
 end $$;
 
@@ -1122,6 +1151,10 @@ begin
   perform fazer_backup('antes de restaurar');
   perform set_config('app.sem_auditoria', 'on', true);
 
+  if jsonb_typeof(p_dados -> 'eventos_campo') = 'array' then
+    delete from eventos_campo;
+    insert into eventos_campo select * from jsonb_populate_recordset(null::eventos_campo, p_dados -> 'eventos_campo');
+  end if;
   delete from promocoes;
   delete from lideres; delete from alocacoes; delete from departamentos;
   delete from pessoas; delete from congregacoes; delete from anos;
@@ -1194,6 +1227,7 @@ begin
       'alocacoes',     (select coalesce(jsonb_agg(to_jsonb(t) - 'observacao'), '[]') from alocacoes t),
       'departamentos', (select coalesce(jsonb_agg(to_jsonb(t) order by tipo, ordem), '[]') from departamentos t),
       'lideres',       (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from lideres t),
+      'eventos_campo', (select coalesce(jsonb_agg(to_jsonb(t) order by data, hora), '[]') from eventos_campo t),
       'promocoes',     (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from promocoes t)));
 end $$;
 

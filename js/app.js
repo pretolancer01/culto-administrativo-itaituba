@@ -1,3 +1,4 @@
+import { criarCalendario } from './calendario.js';
 import { Store } from './store.js';
 import { criarBackendSupabase } from './backend-supabase.js';
 import { criarBackendDemo } from './backend-demo.js';
@@ -129,6 +130,12 @@ let aba = (location.hash.slice(1) || 'resumo');
 const ui = { busca: '', filtro: 'todas', editarDeps: false, novosLideres: new Set(), historico: null, backups: null,
              acessos: null, obBusca: '', obCargo: '', obSituacao: '' };
 const leitura = () => usuario?.papel === 'leitura';
+
+const calendario = criarCalendario({ h, leitura, render, dialogo, confirmar, toast, uuid,
+  demo: CFG.demo, obterStore: () => store });
+$('#abas').classList.add('com-calendario');
+$('#abas [data-aba=mais]').insertAdjacentHTML('beforebegin',
+    '<button data-aba="calendario" aria-label="Calendário 2027"><span class="aba-ic">📅</span><span>Agenda</span></button>');
 
 async function iniciar() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -312,9 +319,11 @@ function render() {
   const db = store.db;
   const sel = $('#seletor-ano');
   sel.innerHTML = anosOrdenados(db).map(a => `<option value="${a.id}" ${a.id === store.anoId ? 'selected' : ''}>${a.ano}${a.status === 'fechado' ? ' (fechado)' : ''}</option>`).join('');
-  sel.hidden = !db.anos.length;
+  const emCalendario = aba === 'calendario';
+  sel.hidden = !db.anos.length || emCalendario;
+  $('#btn-imprimir').hidden = emCalendario;
   const aviso = $('#aviso-ano');
-  aviso.hidden = !(store.ano && anoFechado());
+  aviso.hidden = emCalendario || !(store.ano && anoFechado());
   document.body.classList.toggle('ano-fechado', !aviso.hidden);
   if (store.ano && anoFechado()) aviso.textContent = `O ano ${store.ano.ano} está fechado: somente consulta.${leitura() ? '' : ' Para alterar, reabra em Mais → Ano.'}`;
   $$('#abas button').forEach(b => b.classList.toggle('ativa', b.dataset.aba === aba));
@@ -326,7 +335,8 @@ function render() {
     : null;
 
   const c = $('#conteudo');
-  if (!db.anos.length && aba !== 'mais') c.innerHTML = telaPrimeiroUso();
+  if (emCalendario) c.innerHTML = calendario.tela();
+  else if (!db.anos.length && aba !== 'mais') c.innerHTML = telaPrimeiroUso();
   else c.innerHTML = ({ resumo: telaResumo, congregacoes: telaCongregacoes, obreiros: telaObreiros,
     departamentos: telaDepartamentos, dirigentes: telaDirigentes, mais: telaMais }[aba] || telaResumo)();
 
@@ -983,6 +993,7 @@ function reordenar(lista, tabela, id, delta) {
 
 // ======================================================== ações (botões)
 const ACOES = {
+  ...calendario.acoes,
   'app-instalar': () => abrirInstalar(),
   'app-atualizar': () => verificarAtualizacao(true),
   'seq-desfazer': () => { const a = ui.seqAviso?.acao; ui.seqAviso = null; a?.fn();
@@ -1488,7 +1499,7 @@ function telaHistorico() {
   return `<table class="tabela"><thead><tr><th>Quando / quem</th><th>O quê</th><th></th></tr></thead><tbody>${ui.historico.map(a => `
     <tr class="${a.revertido ? 'revertido' : ''}"><td><small>${dataHora(a.quando)}<br>${h((a.usuario || '').split('@')[0])}</small></td>
     <td>${h(descrever(a))}</td>
-    <td>${a.revertido || a.tabela === 'sistema' ? '' : a.tabela === 'promocoes'
+    <td>${a.revertido || ['sistema', 'eventos_campo'].includes(a.tabela) ? '' : a.tabela === 'promocoes'
       ? '<small class="dica">desfaça no Resumo, em Promoções</small>'
       : `<button class="btn btn-peq" data-acao="desfazer" data-id="${a.id}">Desfazer</button>`}</td></tr>`).join('')}</tbody></table>`;
 }
@@ -1518,6 +1529,7 @@ function descrever(a) {
   const nomeC = id => porId(db.congregacoes, id)?.nome || 'congregação';
   const nomeD = id => porId(db.departamentos, id)?.nome || 'departamento';
   switch (a.tabela) {
+    case 'eventos_campo': return 'Agenda · ' + x.titulo + ' (' + a.acao + ')';
     case 'alocacoes': {
       const ano = porId(db.anos, x.ano_id)?.ano || '';
       if (a.acao === 'alterou') {
@@ -1561,7 +1573,7 @@ window.addEventListener('keydown', e => {
     else if (e.key === 'Escape') fecharPulpito();
     return;
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && store?.ano) { e.preventDefault(); escolherImpressao(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && aba !== 'calendario' && store?.ano) { e.preventDefault(); escolherImpressao(); }
 });
 
 // ======================================================== MODO PÚLPITO
