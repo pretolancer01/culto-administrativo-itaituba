@@ -627,3 +627,6 @@ body { overflow-wrap: break-word; }
 .dep-lider { flex-wrap: wrap; }
 .dep-lider .in-lider { flex: 1 1 9rem; min-width: 0; }
 .dep-lider .busca-obreiros-resultados { flex: 0 0 100%; order: 1; }
+
+.dep-lider .in-funcao-lider { order: 2; flex: 1 1 65%; min-width: 0; }
+.dep-lider [data-acao="lider-confirmar"] { order: 3; }

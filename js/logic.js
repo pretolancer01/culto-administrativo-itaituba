@@ -67,7 +67,8 @@ export const lideresDe = (db, anoId, depId) =>
 // nome do líder como sai na tela e no documento (com a sigla do cargo, se vier do banco de obreiros)
 export function nomeLider(db, l) {
   const p = l.pessoa_id ? porId(db.pessoas, l.pessoa_id) : null;
-  return p ? nomeComCargo(p) : l.nome;
+  const nome = p ? nomeComCargo(p) : l.nome;
+  return l.funcao ? nome + ' · ' + l.funcao : nome;
 }
 
 // ---------------------------------------------------------------- promoções

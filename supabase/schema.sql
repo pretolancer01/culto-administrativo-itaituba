@@ -184,6 +184,8 @@ alter table public.pessoas add column if not exists nome_completo text;
 alter table public.pessoas add column if not exists cargo text;
 alter table public.pessoas add column if not exists congregacao_id uuid
   references public.congregacoes(id) on delete set null;
+alter table public.lideres add column if not exists funcao varchar(80);
+
 alter table public.lideres add column if not exists pessoa_id uuid
   references public.pessoas(id) on delete set null;
 do $$
@@ -471,8 +473,8 @@ begin
     from congregacoes c
    where c.ativa;
 
-  insert into lideres (ano_id, departamento_id, nome, pessoa_id, ordem)
-  select v_novo, l.departamento_id, l.nome, l.pessoa_id, l.ordem
+  insert into lideres (ano_id, departamento_id, nome, pessoa_id, ordem, funcao)
+  select v_novo, l.departamento_id, l.nome, l.pessoa_id, l.ordem, l.funcao
     from lideres l join departamentos d on d.id = l.departamento_id and d.ativo
    where l.ano_id = v_base;
 
@@ -559,8 +561,8 @@ begin
     v_base := ano_anterior_id(p_ano_id);
     delete from lideres where ano_id = p_ano_id;
     if v_base is not null then
-      insert into lideres (ano_id, departamento_id, nome, pessoa_id, ordem)
-      select p_ano_id, l.departamento_id, l.nome, l.pessoa_id, l.ordem
+      insert into lideres (ano_id, departamento_id, nome, pessoa_id, ordem, funcao)
+      select p_ano_id, l.departamento_id, l.nome, l.pessoa_id, l.ordem, l.funcao
         from lideres l join departamentos d on d.id = l.departamento_id and d.ativo
        where l.ano_id = v_base;
     end if;
@@ -1077,8 +1079,8 @@ begin
     v_base := ano_anterior_id(p_ano_id);
     delete from lideres where ano_id = p_ano_id;
     if v_base is not null then
-      insert into lideres (ano_id, departamento_id, nome, pessoa_id, ordem)
-      select p_ano_id, l.departamento_id, l.nome, l.pessoa_id, l.ordem
+      insert into lideres (ano_id, departamento_id, nome, pessoa_id, ordem, funcao)
+      select p_ano_id, l.departamento_id, l.nome, l.pessoa_id, l.ordem, l.funcao
         from lideres l join departamentos d on d.id = l.departamento_id and d.ativo
        where l.ano_id = v_base;
     end if;
@@ -1158,7 +1160,7 @@ language sql stable security definer set search_path = public as $$
     'departamentos', coalesce((
       select jsonb_agg(jsonb_build_object(
                'nome', d.nome, 'tipo', d.tipo, 'ordem', d.ordem, 'pendente', d.pendente,
-               'lideres', coalesce((select jsonb_agg(case when lp.id is null then l.nome else nome_com_cargo(lp.cargo, lp.nome) end
+               'lideres', coalesce((select jsonb_agg(concat_ws(' · ', case when lp.id is null then l.nome else nome_com_cargo(lp.cargo, lp.nome) end, nullif(l.funcao, ''))
                                                       order by l.ordem, l.criado_em)
                                       from lideres l left join pessoas lp on lp.id = l.pessoa_id
                                      where l.departamento_id = d.id and l.ano_id = a.id),

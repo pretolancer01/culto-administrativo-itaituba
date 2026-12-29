@@ -749,7 +749,7 @@ function definirDirigente(congId, nome, pessoaId) {
 const conteudo = $('#conteudo');
 conteudo.addEventListener('input', e => {
   const campo = e.target;
-  if (campo.matches('.in-lider')) rascunhosLideres.set(chaveLider(campo.dataset.foco), campo.value);
+  if (campo.matches('.in-lider, .in-funcao-lider')) rascunhosLideres.set(chaveLider(campo.dataset.foco), campo.value);
   if (campo.matches('[data-vice-busca], .in-lider')) sugerirObreiros(campo);
   if (e.target.matches('.in-dirigente')) abrirSugestoes(e.target);
   if (e.target.id === 'busca') { ui.busca = e.target.value; render(); }
@@ -900,6 +900,9 @@ function campoLider(departamento, lider = null) {
   const etiqueta = (lider ? 'Líder de ' : 'Novo líder de ') + departamento.nome;
   return `<input class="in-lider" data-foco="${foco}" data-lider="${lider?.id || ''}" data-dep="${departamento.id}"
     value="${h(rascunhosLideres.get(chaveLider(foco)) ?? lider?.nome)}" placeholder="Buscar obreiro" autocapitalize="words" autocomplete="off" aria-label="${h(etiqueta)}">
+    <input class="in-funcao-lider" data-foco="${foco}-funcao" maxlength="80" autocomplete="off"
+      value="${h(rascunhosLideres.get(chaveLider(foco + '-funcao')) ?? lider?.funcao)}"
+      aria-label="Função no departamento" placeholder="Função (opcional)">
     <button type="button" class="btn btn-peq" data-acao="lider-confirmar">Salvar</button>
     <div class="busca-obreiros-resultados"></div>`;
 }
@@ -962,6 +965,11 @@ function salvarLider(input, p = null) {
   const id = input.dataset.lider, depId = input.dataset.dep;
   const pessoa_id = p?.id || null;
   const nomeFinal = p ? p.nome : nome;
+  const funcao = limparNome($('.in-funcao-lider', input.parentElement).value).slice(0, 80).trim() || null;
+  const limparRascunho = () => {
+    rascunhosLideres.delete(chaveLider(input.dataset.foco));
+    rascunhosLideres.delete(chaveLider(input.dataset.foco + '-funcao'));
+  };
   const dep = porId(store.db.departamentos, depId || porId(store.db.lideres, id)?.departamento_id)?.nome || 'o departamento';
   if (pessoa_id && lideresDe(store.db, store.anoId, depId).some(l => l.id !== id && l.pessoa_id === pessoa_id)) {
     toast('Este obreiro já é líder neste departamento.', { erro: true });
@@ -971,22 +979,23 @@ function salvarLider(input, p = null) {
   if (id) {
     const l = porId(store.db.lideres, id);
     if (!l) return;
-    if (l.nome === nomeFinal && (l.pessoa_id || null) === pessoa_id) {
-      rascunhosLideres.delete(chaveLider(input.dataset.foco));
+    if (l.nome === nomeFinal && (l.pessoa_id || null) === pessoa_id && (l.funcao || null) === funcao) {
+      limparRascunho();
       input.value = nomeFinal;
       $('.busca-obreiros-resultados', input.parentElement).replaceChildren();
       return;
     }
     if (!nome && !p) return;
-    store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome: nomeFinal, pessoa_id } });
-    rascunhosLideres.delete(chaveLider(input.dataset.foco));
-    toast(`Líder de ${dep}: ${nomeFinal}${fora}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome: l.nome, pessoa_id: l.pessoa_id || null } }) } });
+    const anterior = { nome: l.nome, pessoa_id: l.pessoa_id || null, funcao: l.funcao || null };
+    store.acao({ tipo: 'update', tabela: 'lideres', id, patch: { nome: nomeFinal, pessoa_id, funcao } });
+    limparRascunho();
+    toast(`Líder de ${dep}: ${nomeFinal}${fora}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'update', tabela: 'lideres', id, patch: anterior }) } });
   } else if (nome || p) {
     const ordem = Math.max(0, ...lideresDe(store.db, store.anoId, depId).map(l => l.ordem || 0)) + 1;
     ui.novosLideres.delete(depId);
     const novo = uuid();
-    rascunhosLideres.delete(chaveLider(input.dataset.foco));
-    store.acao({ tipo: 'upsert', tabela: 'lideres', linha: { id: novo, ano_id: store.anoId, departamento_id: depId, nome: nomeFinal, pessoa_id, ordem } });
+    limparRascunho();
+    store.acao({ tipo: 'upsert', tabela: 'lideres', linha: { id: novo, ano_id: store.anoId, departamento_id: depId, nome: nomeFinal, pessoa_id, ordem, funcao } });
     toast(`${nomeFinal} agora é líder de ${dep}${fora}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'delete', tabela: 'lideres', id: novo }) } });
   }
 }
@@ -994,7 +1003,8 @@ function tirarLider(id) {
   const l = porId(store.db.lideres, id); if (!l) return;
   const dep = porId(store.db.departamentos, l.departamento_id)?.nome || 'o departamento';
   rascunhosLideres.delete(chaveLider('lider-' + id));
-  const linha = { id: l.id, ano_id: l.ano_id, departamento_id: l.departamento_id, nome: l.nome, pessoa_id: l.pessoa_id || null, ordem: l.ordem };
+  rascunhosLideres.delete(chaveLider('lider-' + id + '-funcao'));
+  const linha = { id: l.id, ano_id: l.ano_id, departamento_id: l.departamento_id, nome: l.nome, pessoa_id: l.pessoa_id || null, ordem: l.ordem, funcao: l.funcao || null };
   store.acao({ tipo: 'delete', tabela: 'lideres', id });
   toast(`${l.nome} saiu de ${dep}.`, { acao: { rotulo: 'Desfazer', fn: () => store.acao({ tipo: 'upsert', tabela: 'lideres', linha }) } });
 }
@@ -1012,9 +1022,9 @@ function confirmarLider(campo) {
 }
 
 conteudo.addEventListener('keydown', e => {
-  if (e.key !== 'Enter' || !e.target.matches('.in-lider')) return;
+  if (e.key !== 'Enter' || !e.target.matches('.in-lider, .in-funcao-lider')) return;
   e.preventDefault();
-  confirmarLider(e.target);
+  confirmarLider($('.in-lider', e.target.parentElement));
 });
 // nome digitado igual ao do cadastro: puxa o nome completo e grava na hora (sem precisar de Enter)
 conteudo.addEventListener('input', e => {

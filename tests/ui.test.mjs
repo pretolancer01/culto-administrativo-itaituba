@@ -189,10 +189,12 @@ await teste('obreiros: mudar o cargo', async () => {
 await teste('departamentos: líder do banco de obreiros sai com a sigla', async () => {
   await pc.click('[data-aba=departamentos]');
   const dep = pc.locator('.dep', { has: pc.locator('.dep-nome', { hasText: /^Missões$/ }) });
+  await dep.getByRole('textbox', { name: 'Função no departamento' }).fill('Tesoureiro');
   await dep.locator('.in-lider').fill('otavio');
   await dep.getByRole('button', { name: /Otávio Lima/ }).click();
   await pc.waitForTimeout(250);
   assert.equal(await dep.locator('.cargo-lider').innerText(), 'Pb.');
+  assert.equal(await dep.getByRole('textbox', { name: 'Função no departamento' }).inputValue(), 'Tesoureiro');
   await dep.locator('[data-acao=lider-mais]').click();
   await dep.locator('.in-lider').nth(1).fill('Ir. Marta Souza');
   await dep.locator('.in-lider').nth(1).press('Enter');
