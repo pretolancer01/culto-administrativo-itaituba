@@ -777,7 +777,6 @@ conteudo.addEventListener('focusout', e => {
     const campo = e.target;
     const pessoa = pessoaPorNome(store.db, campo.value);
     if (pessoa && pessoa.ativo !== false) salvarLider(campo, pessoa);
-    $('.busca-obreiros-resultados', campo.parentElement)?.replaceChildren();
   }
 });
 
@@ -786,6 +785,11 @@ conteudo.addEventListener('change', e => {
   if (t.id === 'filtro-cargo') { ui.obCargo = t.value; render(); }
   if (t.id === 'filtro-situacao') { ui.obSituacao = t.value; render(); }
   if (t.dataset.campo) salvarCampo(t);
+});
+
+// Em telas de toque o navegador pode tirar o foco antes de entregar o clique na sugestão.
+conteudo.addEventListener('pointerdown', e => {
+  if (e.target.closest('.dep-lider [data-acao="lider-escolher"]')) e.preventDefault();
 });
 
 conteudo.addEventListener('click', async e => {
@@ -931,7 +935,7 @@ function telaDepartamentos() {
           ${p?.cargo ? `<span class="cargo cargo-lider" title="${h(p.cargo)}">${h(sigla(p.cargo))}</span>` : ''}
           <button class="btn btn-icone" data-acao="lider-remover" data-lider="${l.id}" title="Remover líder">✕</button></div>`; }).join('')}
         ${extra ? `<div class="dep-lider"><input class="in-lider" data-foco="novo-${d.id}" data-dep="${d.id}" placeholder="Nome do líder" autocapitalize="words" aria-label="Novo líder de ${h(d.nome)}"><div class="busca-obreiros-resultados"></div></div>` : ''}
-        ${!extra ? `<button class="btn btn-peq" data-acao="lider-mais" data-dep="${d.id}">＋ Adicionar líder</button>` : ''}
+        ${!ls.length || !extra ? `<button class="btn btn-peq" data-acao="lider-mais" data-dep="${d.id}">＋ Adicionar líder</button>` : ''}
       </div>`;
     }).join('')}
     ${ui.editarDeps ? `<button class="btn" data-acao="dep-adicionar" data-tipo="${tipo}">＋ Novo em “${titulo}”</button>` : ''}`;
@@ -1185,7 +1189,15 @@ const ACOES = {
       store.acao({ tipo: 'update', tabela: 'lideres', id: l.id, patch: { nome: patch.nome } });
   },
   reativar: t => store.acao({ tipo: 'update', tabela: 'pessoas', id: t.dataset.pessoa, patch: { ativo: true } }),
-  'lider-mais': t => { ui.novosLideres.add(t.dataset.dep); render(); $(`[data-foco="novo-${t.dataset.dep}"]`)?.focus(); },
+  'lider-mais': t => {
+    if (bloqueado()) return;
+    const seletor = `[data-foco="novo-${t.dataset.dep}"]`;
+    if (!$(seletor)) {
+      ui.novosLideres.add(t.dataset.dep);
+      render();
+    }
+    $(seletor)?.focus();
+  },
   'lider-remover': t => tirarLider(t.dataset.lider),
   'dep-editar': () => { ui.editarDeps = !ui.editarDeps; render(); },
   'dep-mover': t => {
