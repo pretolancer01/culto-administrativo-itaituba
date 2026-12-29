@@ -1086,6 +1086,57 @@ begin
 end $$;
 
 -- Lista final guardada ao fechar o ano: agora com a sigla do cargo e as promoções
+alter table public.alocacoes add column if not exists vice_pessoa_id uuid
+  references public.pessoas(id) on delete set null;
+create index if not exists alocacoes_vice_pessoa_idx on public.alocacoes (vice_pessoa_id);
+
+update public.alocacoes a
+   set vice_pessoa_id = p.id
+  from public.pessoas p
+ where a.vice_pessoa_id is null and a.vice_dirigente <> '' and p.ativo
+   and p.nome_norm = public.normalizar(a.vice_dirigente);
+
+create or replace function public.vincular_vice_dirigente(
+  p_ano_id int, p_congregacao_id uuid, p_ativo boolean, p_pessoa_id uuid
+) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_nome text;
+begin
+  perform exigir_autorizacao();
+  perform exigir_ano_aberto(p_ano_id);
+  if not p_ativo then
+    update alocacoes set vice_dirigente = null, vice_pessoa_id = null
+      where ano_id = p_ano_id and congregacao_id = p_congregacao_id;
+    return;
+  end if;
+  if p_pessoa_id is not null then
+    select nome into v_nome from pessoas where id = p_pessoa_id and ativo;
+    if not found then raise exception 'Selecione um obreiro ativo do cadastro.'; end if;
+  end if;
+  insert into alocacoes (ano_id, congregacao_id, situacao, vice_dirigente, vice_pessoa_id)
+  values (p_ano_id, p_congregacao_id, 'aguardando', coalesce(v_nome, ''), p_pessoa_id)
+  on conflict (ano_id, congregacao_id) do update
+    set vice_dirigente = excluded.vice_dirigente, vice_pessoa_id = excluded.vice_pessoa_id;
+end $$;
+
+revoke execute on function public.vincular_vice_dirigente(int, uuid, boolean, uuid) from public, anon;
+grant execute on function public.vincular_vice_dirigente(int, uuid, boolean, uuid) to authenticated;
+
+-- Mantém as alterações da versão anterior na fila compatíveis com o novo cadastro.
+create or replace function public.definir_vice_dirigente(
+  p_ano_id int, p_congregacao_id uuid, p_nome text
+) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  perform exigir_autorizacao();
+  if nullif(btrim(p_nome), '') is not null then
+    select id into v_id from pessoas where nome_norm = normalizar(p_nome) and ativo;
+    if not found then raise exception 'Selecione um obreiro ativo do cadastro.'; end if;
+  end if;
+  perform vincular_vice_dirigente(p_ano_id, p_congregacao_id, p_nome is not null, v_id);
+end $$;
+
 create or replace function public.montar_lista_final(p_ano_id int) returns jsonb
 language sql stable security definer set search_path = public as $$
   select jsonb_build_object(
@@ -1095,13 +1146,14 @@ language sql stable security definer set search_path = public as $$
     'congregacoes', coalesce((
       select jsonb_agg(jsonb_build_object(
                'nome', c.nome, 'area', c.area, 'ordem', c.ordem,
-               'vice_dirigente', nullif(al.vice_dirigente, ''),
+               'vice_dirigente', case when vice.id is null then nullif(al.vice_dirigente, '') else nome_com_cargo(vice.cargo, vice.nome) end,
                'dirigente', case when p.id is null then null else nome_com_cargo(p.cargo, p.nome) end,
                'situacao', coalesce(al.situacao, 'aguardando'))
              order by c.ordem, c.nome)
         from congregacoes c
         left join alocacoes al on al.congregacao_id = c.id and al.ano_id = a.id
         left join pessoas p on p.id = al.pessoa_id
+        left join pessoas vice on vice.id = al.vice_pessoa_id
        where c.ativa), '[]'::jsonb),
     'departamentos', coalesce((
       select jsonb_agg(jsonb_build_object(

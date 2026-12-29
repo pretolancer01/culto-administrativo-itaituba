@@ -346,6 +346,7 @@ function render() {
       el.value = foco.valor; el.focus();
       try { el.setSelectionRange(foco.ini, foco.fim); } catch {}
       if (foco.lista) abrirSugestoes(el);
+      if (el.matches('[data-vice-busca]')) sugerirVice(el);
     }
   }
   if (aba === 'mais' && !leitura()) carregarListasMais();
@@ -578,12 +579,14 @@ function cartaoCongregacao(l, num, prev, ano) {
   const vagaAtiva = sit === 'vago' || ((sit === 'novo' || sit === 'remanejado') && ant && (!p || p.id !== ant.id));
   const origemPrev = sit === 'remanejado' && prev && p ? porId(store.db.congregacoes, alocacaoDaPessoa(store.db, prev.id, p.id)?.congregacao_id)?.nome : null;
   const vice = l.alocacao?.vice_dirigente;
-  const campoVice = trava ? (vice ? '<p class="cong-vice">Vice-dirigente · ' + h(vice) + '</p>' : '')
+  const viceNome = nomeNoAno(store.db, porId(store.db.pessoas, l.alocacao?.vice_pessoa_id), ano.id) || vice;
+  const campoVice = trava ? (viceNome ? '<p class="cong-vice">Vice-dirigente · ' + h(viceNome) + '</p>' : '')
     : `<div class="cong-vice">
         <label><input type="checkbox" data-campo="vice-ativo" data-cong="${c.id}" ${vice != null ? 'checked' : ''}> Vice-dirigente</label>
-        ${vice != null ? `<input aria-label="Nome do vice-dirigente de ${h(c.nome)}" placeholder="Nome do vice-dirigente"
-          maxlength="150" data-campo="vice-nome" data-cong="${c.id}" data-foco="vice-${c.id}"
-          enterkeyhint="done" value="${h(vice)}">` : ''}
+        ${vice != null ? `${viceNome ? '<p class="dica">' + h(viceNome) + '</p>' : ''}
+          <input type="search" aria-label="Buscar vice-dirigente para ${h(c.nome)}" placeholder="Buscar no cadastro de obreiros"
+            maxlength="150" data-vice-busca data-foco="vice-${c.id}" data-cong="${c.id}" autocomplete="off">
+          <div class="vice-resultados"></div>` : ''}
       </div>`;
   let depois;
   if (p && sit === 'permanece') depois = `<div class="dest dest-fica"><span class="dest-rot">✓ Fica</span><b>${h(nomeComCargo(p))}</b> ${seloPromocao(p)}</div>`;
@@ -735,13 +738,13 @@ function definirDirigente(congId, nome, pessoaId) {
 
 const conteudo = $('#conteudo');
 conteudo.addEventListener('input', e => {
+  if (e.target.matches('[data-vice-busca]')) sugerirVice(e.target);
   if (e.target.matches('.in-dirigente')) abrirSugestoes(e.target);
   if (e.target.id === 'busca') { ui.busca = e.target.value; render(); }
   if (e.target.id === 'busca-obreiro') { ui.obBusca = e.target.value; render(); }
 });
 conteudo.addEventListener('keydown', e => {
   const t = e.target;
-  if (t.dataset.campo === 'vice-nome' && e.key === 'Enter') { e.preventDefault(); t.blur(); return; }
   if (!t.matches('.in-dirigente')) return;
   if (e.key === 'ArrowDown') { e.preventDefault(); ac ? moverSel(1) : abrirSugestoes(t); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); moverSel(-1); }
@@ -982,15 +985,42 @@ conteudo.addEventListener('input', e => {
   else { const it = sugestoes(store.db, store.anoId, p.nome).find(s => s.pessoa.id === p.id); if (it && !it.jaEm && !it.aguardaEm) escolher(i, { tipo: 'pessoa', pessoa: p }); }
 });
 
+function salvarVice(anoId, congregacaoId, ativo, pessoaId) {
+  store.acao({ tipo: 'rpc', fn: 'vincular_vice_dirigente', args: {
+    p_ano_id: anoId, p_congregacao_id: congregacaoId, p_ativo: ativo, p_pessoa_id: pessoaId,
+  } });
+}
+
+function sugerirVice(campo) {
+  const busca = normalizar(campo.value);
+  const resultados = $('.vice-resultados', campo.parentElement);
+  if (busca.length < 2) { resultados.replaceChildren(); return; }
+  const nomes = store.db.pessoas.filter(p => p.ativo !== false &&
+    normalizar([p.nome, p.nome_completo].filter(Boolean).join(' ')).includes(busca)).slice(0, 10);
+  resultados.innerHTML = nomes.length ? nomes.map(p =>
+    `<button type="button" class="btn btn-peq" data-acao="vice-escolher" data-cong="${campo.dataset.cong}"
+      data-pessoa="${p.id}">${h(nomeNoAno(store.db, p, store.anoId))}${p.nome_completo && p.nome_completo !== p.nome ? ' · ' + h(p.nome_completo) : ''}</button>`
+  ).join('') : '<p class="dica">Nenhum obreiro encontrado.</p>';
+}
+
+function conflitosVice(db, anoId, congregacaoId, pessoa) {
+  const congregacao = id => porId(db.congregacoes, id)?.nome || 'Congregação';
+  return [
+    ...db.alocacoes.filter(a => a.ano_id === anoId && a.pessoa_id === pessoa.id)
+      .map(a => 'Dirigente · ' + congregacao(a.congregacao_id)),
+    ...db.alocacoes.filter(a => a.ano_id === anoId && a.congregacao_id !== congregacaoId &&
+      (a.vice_pessoa_id === pessoa.id || (!a.vice_pessoa_id && a.vice_dirigente &&
+        normalizar(a.vice_dirigente) === normalizar(pessoa.nome))))
+      .map(a => 'Vice-dirigente · ' + congregacao(a.congregacao_id)),
+    ...db.lideres.filter(l => l.ano_id === anoId && (l.pessoa_id === pessoa.id ||
+      (!l.pessoa_id && l.nome && normalizar(l.nome) === normalizar(pessoa.nome))))
+      .map(l => 'Líder · ' + (porId(db.departamentos, l.departamento_id)?.nome || 'Departamento')),
+  ];
+}
+
 function salvarCampo(t) {
-  if (t.dataset.campo === 'vice-ativo' || t.dataset.campo === 'vice-nome') {
-    if (bloqueado()) return;
-    const atual = alocacao(store.db, store.anoId, t.dataset.cong)?.vice_dirigente;
-    const nome = t.type === 'checkbox' ? (t.checked ? atual ?? '' : null) : limparNome(t.value);
-    if ((atual ?? null) === nome) return;
-    store.acao({ tipo: 'rpc', fn: 'definir_vice_dirigente', args: {
-      p_ano_id: store.anoId, p_congregacao_id: t.dataset.cong, p_nome: nome,
-    } });
+  if (t.dataset.campo === 'vice-ativo') {
+    if (!bloqueado()) salvarVice(store.anoId, t.dataset.cong, t.checked, null);
     return;
   }
   const id = t.dataset.id;
@@ -1014,6 +1044,24 @@ function reordenar(lista, tabela, id, delta) {
 // ======================================================== ações (botões)
 const ACOES = {
   ...calendario.acoes,
+  'vice-escolher': async t => {
+    if (bloqueado()) return;
+    const anoId = store.anoId;
+    const { cong, pessoa: pessoaId } = t.dataset;
+    const pessoa = porId(store.db.pessoas, pessoaId);
+    const atual = () => alocacao(store.db, anoId, cong);
+    if (!pessoa || pessoa.ativo === false || atual()?.vice_dirigente == null || atual()?.vice_pessoa_id === pessoaId) return;
+    const conflitos = [...new Set(conflitosVice(store.db, anoId, cong, pessoa))];
+    if (conflitos.length && !await dialogo({
+      titulo: 'Obreiro com outras funções',
+      corpo: '<p>' + h(pessoa.nome) + ' já consta nas seguintes funções neste ano:</p><ul>' +
+        conflitos.map(c => '<li>' + h(c) + '</li>').join('') +
+        '</ul><p>Deseja continuar com a escolha de vice-dirigente?</p>',
+      ok: 'Continuar',
+    })) return;
+    if (bloqueado() || store.anoId !== anoId || atual()?.vice_dirigente == null) return;
+    salvarVice(anoId, cong, true, pessoaId);
+  },
   'app-instalar': () => abrirInstalar(),
   'app-atualizar': () => verificarAtualizacao(true),
   'seq-desfazer': () => { const a = ui.seqAviso?.acao; ui.seqAviso = null; a?.fn();

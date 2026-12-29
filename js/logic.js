@@ -209,6 +209,13 @@ function gravarAlocacao(db, anoId, congId, pessoaId, situacao) {
 const nomeCong = (db, id) => porId(db.congregacoes, id)?.nome ?? null;
 
 export const rpc = {
+  vincular_vice_dirigente(db, { p_ano_id, p_congregacao_id, p_ativo, p_pessoa_id }) {
+    const pessoa = p_pessoa_id && porId(db.pessoas, p_pessoa_id);
+    if (p_pessoa_id && (!pessoa || pessoa.ativo === false)) throw new Error('Selecione um obreiro ativo do cadastro.');
+    rpc.definir_vice_dirigente(db, { p_ano_id, p_congregacao_id, p_nome: p_ativo ? pessoa?.nome || '' : null });
+    const al = alocacao(db, p_ano_id, p_congregacao_id);
+    if (al) al.vice_pessoa_id = p_ativo ? p_pessoa_id : null;
+  },
   definir_vice_dirigente(db, { p_ano_id, p_congregacao_id, p_nome }) {
     exigirAberto(db, p_ano_id);
     const al = alocacao(db, p_ano_id, p_congregacao_id);
@@ -458,7 +465,7 @@ export function listaFinal(db, anoId) {
       const al = alocacao(db, anoId, c.id);
       const p = al?.pessoa_id ? porId(db.pessoas, al.pessoa_id) : null;
       return { nome: c.nome, area: c.area || null, ordem: c.ordem,
-               vice_dirigente: al?.vice_dirigente || null,
+               vice_dirigente: nomeNoAno(db, porId(db.pessoas, al?.vice_pessoa_id), anoId) || al?.vice_dirigente || null,
                dirigente: p ? nomeComCargo(p) : null,
                situacao: al?.situacao || 'aguardando' };
     }),
