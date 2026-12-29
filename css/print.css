@@ -1,6 +1,6 @@
 /* Documento de leitura no púlpito e folha em branco.
    Visível apenas na impressão (Ctrl+P / Salvar como PDF). */
-@page { size: A4; margin: 16mm 16mm 18mm; }
+@page { size: A4; margin: 13mm 14mm 10mm; }
 
 @media print {
   html, body { background: #fff !important; }
@@ -34,7 +34,7 @@
 .grupo h3 { font-size: 13pt; color: #a66c14; margin: 10px 0 4px; border-bottom: 1px solid #e7c48e; break-after: avoid; page-break-after: avoid; }
 
 /* Linha: número · congregação (negrito) ........ dirigente */
-.item { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; break-inside: avoid; page-break-inside: avoid; }
+.item { display: flex; align-items: baseline; gap: 6px; padding: 2.5mm 0; break-inside: avoid; page-break-inside: avoid; }
 .item-num { min-width: 1.8em; text-align: right; color: #555; font-variant-numeric: tabular-nums; }
 .item-rotulo { font-weight: 700; }
 .item-pontos { flex: 1; border-bottom: 2px dotted #888; transform: translateY(-4px); min-width: 20px; }
@@ -44,7 +44,7 @@
 
 /* Folha em branco: linha livre até a margem para escrever à mão */
 .documento-branco { font-size: 12.5pt; }
-.documento-branco .item { padding: 9px 0 2px; }
+.documento-branco .item { padding: 4mm 0 2mm; }
 .documento-branco .item-pontos { border-bottom: 1px solid #777; transform: none; position: relative; height: 1.3em; }
 .documento-branco .item-pontos small { position: absolute; right: 0; top: -.85em; font-size: 7.5pt; color: #999; font-family: system-ui, sans-serif; }
 
@@ -63,3 +63,32 @@
 .item-valor { flex: 0 0 auto; max-width: 60%; white-space: normal; text-align: right; }
 .documento-branco .item-pontos small { white-space: nowrap; }
 .documento-branco .item-pontos { min-width: 30%; }
+
+/* Fichas de dirigentes em duas colunas, uma área por página. */
+.folha-area { height: 273mm; display: flex; flex-direction: column; break-before: page; font: 11pt Arial; color: #192f3a; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.folha-area + .secao { break-before: page; }
+.folha-area, .folha-area * { box-sizing: border-box; }
+.folha-area header, .folha-area footer, .folha-area .titulo-area, .folha-area .nome, .folha-area .linha { display: flex; align-items: center; }
+.folha-area header, .folha-area footer { justify-content: space-between; }
+.folha-area header img { width: 43mm; }
+.folha-area header div { text-align: right; font-size: 9pt; font-weight: 600; letter-spacing: 1.35pt; text-transform: uppercase; }
+.folha-area header small { display: block; margin-top: 1.6mm; color: #576573; font-size: 8pt; letter-spacing: .5pt; font-weight: 400; }
+.folha-area .titulo-area { margin: 6mm 0 4mm; gap: 6mm; border-bottom: 1.1mm solid var(--cor); padding-bottom: 3.5mm; }
+.folha-area h1 { font: bold 29pt Georgia; letter-spacing: -1pt; color: var(--cor); margin: 0; }
+.folha-area .titulo-area div { border-left: .3mm solid #bdc7c6; padding-left: 6mm; font: bold 15pt Georgia; }
+.folha-area .titulo-area small { display: block; font: 10pt Arial; margin-top: 1.4mm; color: #485960; }
+.folha-area .blocos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 9mm; flex: 1; grid-auto-flow: column; min-height: 0; position: relative; }
+.folha-area .blocos:after { content: ""; position: absolute; top: 1mm; bottom: 2mm; left: 50%; border-left: .25mm solid #c4cccc; }
+.folha-area .registro-area { min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; padding: 0 0 1.8mm; gap: .55mm; }
+.folha-area .nome { gap: 2.2mm; color: var(--cor); }
+.folha-area b { font: bold 11pt Arial; display: grid; place-items: center; min-width: 8mm; height: 7mm; background: color-mix(in srgb,var(--cor) 12%,white); border-radius: 1.5mm; color: var(--cor); }
+.folha-area .registro-area.sede b { color: white; background: var(--cor); }
+.folha-area h2 { font: bold 13pt Georgia; letter-spacing: -.25pt; margin: 0; }
+.folha-area em { font: bold 7pt Arial; letter-spacing: .75pt; margin-left: auto; border: 1px solid var(--cor); padding: .6mm 1.2mm; border-radius: 1mm; }
+.folha-area .linha { min-height: 6.8mm; gap: 2mm; align-items: baseline; line-height: 6.8mm; }
+.folha-area .linha, .folha-area .obs { font: 9pt Arial; color: #455760; }
+.folha-area .linha span { flex: 1; font: 11pt Arial; color: #192f3a; overflow-wrap: anywhere; min-height: 5.8mm; border-bottom: .25mm solid #a2afb1; }
+.folha-area .obs { display: flex; align-items: baseline; gap: 2mm; }
+.folha-area .obs span { flex: 1; border-bottom: .25mm solid #8d9a9f; min-height: 6.9mm; }
+.folha-area footer { border-top: .4mm solid var(--cor); padding-top: 2.8mm; color: #455760; font-size: 8.5pt; margin-top: 3mm; }
+.folha-area footer strong { color: var(--cor); }

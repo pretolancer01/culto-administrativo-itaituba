@@ -308,6 +308,7 @@ await teste('promoção: Diácono → Presbítero aparece no Resumo, no filtro, 
   const quadro = await pc.locator('.cartao-promocoes').innerText();
   assert.ok(quadro.includes('Davi Nunes') && quadro.includes('Diácono → Presbítero') && !quadro.includes('Dc. Davi Nunes'), quadro);
   await pc.click('#btn-imprimir');
+  await pc.click('[data-modelo=preenchido]');
   const impresso = await pc.locator('#impressao').innerText();
   assert.ok(/Promoções[\s\S]*Dc\. Davi Nunes[\s\S]*Diácono → Presbítero/.test(impresso), 'seção Promoções no documento');
   await pc.evaluate(() => window.dispatchEvent(new Event('afterprint')));
@@ -368,6 +369,7 @@ await teste('áreas em abas: só uma área por vez, arrastar para o lado troca',
 
 await teste('documento final: timbrado, siglas e ordem das seções', async () => {
   await pc.click('#btn-imprimir');
+  await pc.click('[data-modelo=preenchido]');
   await pc.waitForFunction(() => window.__impresso >= 1);
   const doc = await pc.locator('#impressao').innerText();
   assert.equal(await pc.locator('#impressao .timbre-logo').count(), 1);
@@ -375,7 +377,7 @@ await teste('documento final: timbrado, siglas e ordem das seções', async () =
   assert.ok(doc.includes('Pb. Jonas Barbosa') && doc.includes('Pb. Otávio Lima'));
   const i = s => doc.indexOf(s);
   assert.ok(i('DIRETORIA GERAL') < i('DIRIGENTES DAS CONGREGAÇÕES') || i('Diretoria Geral') < i('Dirigentes das Congregações'));
-  assert.ok(i('Departamentos Gerais') < i('Templo Central') || i('DEPARTAMENTOS GERAIS') < i('TEMPLO CENTRAL'));
+  assert.ok(i('Departamentos Gerais') < i('Templo Central — Departamentos Locais') || i('DEPARTAMENTOS GERAIS') < i('TEMPLO CENTRAL — DEPARTAMENTOS LOCAIS'));
   const j = s => doc.toUpperCase().indexOf(s);
   assert.ok(j('DIRETORIA GERAL') < j('ÁREA ADMINISTRATIVA') && j('ÁREA ADMINISTRATIVA') < j('DIRIGENTES DAS CONGREGAÇÕES'), 'Área Administrativa logo depois da Diretoria');
   for (const c of ['Diretor Financeiro', 'Secretária Administrativa', 'Secretário de Expediente', '1ª Tesoureira', '2ª Tesoureira', 'Assistente de Tesouraria', 'Zelador']) assert.ok(doc.includes(c), 'falta ' + c);
@@ -384,12 +386,15 @@ await teste('documento final: timbrado, siglas e ordem das seções', async () =
   await pc.emulateMedia({ media: 'screen' });
 });
 
-await teste('folha em branco mostra o dirigente atual (do ano anterior)', async () => {
+await teste('folha em branco deixa todas as funções livres', async () => {
   await pc.click('[data-aba=mais]');
-  await pc.click('[data-acao=imprimir-branco]');
+  await pc.click('[data-acao=imprimir-final]');
+  await pc.click('[data-modelo=branco]');
   await pc.waitForFunction(() => window.__impresso >= 2);
   const doc = await pc.locator('#impressao').innerText();
-  assert.ok(doc.includes('atual: Pb. Benedito Alves'), 'Boa Esperança mostra o dirigente de 2026');
+  assert.ok(!doc.includes('Benedito Alves') && !doc.includes('Jonas Barbosa'));
+  assert.equal(await pc.locator('#impressao .item-valor').count(), 0);
+  assert.equal(await pc.locator('#impressao .pauta-obs').count(), 12);
   await pc.emulateMedia({ media: 'print' });
   await pc.pdf({ path: SAIDA + 'folha-em-branco.pdf', format: 'A4', printBackground: true, preferCSSPageSize: true });
   await pc.emulateMedia({ media: 'screen' });
@@ -397,16 +402,16 @@ await teste('folha em branco mostra o dirigente atual (do ano anterior)', async 
 
 await teste('arquivo dos dirigentes (Word): só congregações, sem telefones', async () => {
   await pc.click('[data-aba=mais]');
-  const [baixado] = await Promise.all([pc.waitForEvent('download'), pc.click('[data-acao=baixar-dirigentes]')]);
+  const [baixado] = await Promise.all([pc.waitForEvent('download'), (async () => { await pc.click('[data-acao=baixar-dirigentes]'); await pc.click('[data-modelo=branco]'); })()]);
   assert.match(baixado.suggestedFilename(), /^Dirigentes - Culto Administrativo .*\.doc$/);
   const arq = await baixado.path();
   const doc = readFileSync(arq, 'utf8');
-  assert.ok(doc.includes('Boa Esperança') && doc.includes('atual: Pb. Benedito Alves'), 'congregação e dirigente anterior');
-  assert.ok(doc.includes('ÁREA 01') && doc.includes('Folha de anotações'), 'áreas e título do timbrado');
+  assert.ok(doc.includes('Boa Esperança') && !doc.includes('Benedito Alves'), 'congregação sem dirigente');
+  assert.ok(doc.includes('Área 01') && doc.includes('Folha de anotações'), 'áreas e título do timbrado');
   assert.ok(!/\b9\d \d{4}-\d{4}\b/.test(doc), 'sem telefones');
-  assert.ok(doc.includes('DIRIGENTES DAS CONGREGAÇÕES') && doc.includes('ÁREA 01'), 'o arquivo de dirigentes traz as congregações');
+  assert.ok(doc.includes('DIRIGENTES DAS CONGREGAÇÕES') && doc.includes('Área 01'), 'o arquivo de dirigentes traz as congregações');
   for (const [acao, nome, marca] of [['baixar-departamentos', /^Departamentos - Culto Administrativo .*\.doc$/, 'Diretoria Geral'], ['baixar-templo', /^Templo Central - Culto Administrativo .*\.doc$/, 'Templo Central — Departamentos Locais']]) {
-    const [outro] = await Promise.all([pc.waitForEvent('download'), pc.click(`[data-acao=${acao}]`)]);
+    const [outro] = await Promise.all([pc.waitForEvent('download'), (async () => { await pc.click(`[data-acao=${acao}]`); await pc.click('[data-modelo=branco]'); })()]);
     assert.match(outro.suggestedFilename(), nome);
     const txt = readFileSync(await outro.path(), 'utf8');
     assert.ok(txt.includes(marca), `${acao} traz ${marca}`);
@@ -651,6 +656,7 @@ await teste('dentro do app Android: sem botão de instalar, versão em Mais, imp
   await p.click('#form-login button[type=submit]');
   await p.waitForSelector('.numeros');
   await p.click('#btn-imprimir');
+  await p.click('[data-modelo=preenchido]');
   await p.waitForFunction(() => window.__nativo.impressoes === 1);
   await p.click('[data-aba=mais]');
   const mais = await p.locator('#conteudo').innerText();

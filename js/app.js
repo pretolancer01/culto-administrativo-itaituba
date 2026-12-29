@@ -236,14 +236,35 @@ $('#abas').addEventListener('click', e => {
   render(); window.scrollTo(0, 0);
 });
 $('#seletor-ano').addEventListener('change', e => store.mudarAno(Number(e.target.value)));
-$('#btn-imprimir').addEventListener('click', () => imprimirFinal());
+$('#btn-imprimir').addEventListener('click', () => escolherImpressao());
 window.addEventListener('beforeprint', () => {
   if (!document.body.classList.contains('imprimindo') && store?.ano) $('#impressao').innerHTML = montarDocumento(store.db, store.anoId);
 });
 
 const AVISO_IMPRESSAO = '🖨️ Abrindo a impressão… Para PDF, escolha “Salvar como PDF”.';
-function imprimirFinal() { if (store?.ano) { toast(AVISO_IMPRESSAO, { tempo: 5000 }); imprimir(montarDocumento(store.db, store.anoId)); } }
-function imprimirBranco(mostrarAtual) { if (store?.ano) { toast(AVISO_IMPRESSAO, { tempo: 5000 }); imprimir(montarDocumento(store.db, store.anoId, { modo: 'branco', mostrarAtual })); } }
+async function escolherModelo() {
+  return dialogo({
+    titulo: 'Como deseja imprimir?',
+    corpo: `<div style="display:grid; gap:12px">
+      <button type="button" data-modelo="preenchido" class="btn btn-primario">Preenchido</button>
+      <p class="dica">Mostra os nomes escolhidos. Para decisões pendentes, indica o nome anterior com o ano de referência.</p>
+      <button type="button" data-modelo="branco" class="btn">Em branco</button>
+      <p class="dica">Deixa os nomes livres para preencher à mão. Os dois modelos têm espaço para observações.</p>
+    </div>`,
+    ok: null,
+    aoAbrir: (d, fechar) => {
+      for (const botao of $$('[data-modelo]', d)) botao.onclick = () => fechar(botao.dataset.modelo);
+    },
+  });
+}
+
+async function escolherImpressao(ano = store?.ano) {
+  if (!ano) return;
+  const modo = await escolherModelo();
+  if (!modo) return;
+  toast(AVISO_IMPRESSAO, { tempo: 5000 });
+  imprimir(montarDocumento(store.db, ano.id, { modo }));
+}
 
 // Logo do timbrado em data URL (o arquivo .doc precisa levar a imagem dentro dele)
 async function logoEmDataUrl() {
@@ -256,8 +277,10 @@ async function logoEmDataUrl() {
 }
 async function baixarPlanilha(parte) {
   if (!store?.ano) return;
+  const modo = await escolherModelo();
+  if (!modo) return;
   const logo = await logoEmDataUrl();
-  const html = montarPlanilhaWord(store.db, store.anoId, { parte, mostrarAtual: !!$('#mostrar-atual')?.checked, logo });
+  const html = montarPlanilhaWord(store.db, store.anoId, { parte, preenchida: modo === 'preenchido', logo });
   const nomes = { dirigentes: 'Dirigentes', departamentos: 'Departamentos', templo: 'Templo Central' };
   baixar(`${nomes[parte]} - Culto Administrativo ${store.ano.ano}.doc`, '\ufeff' + html, 'application/msword');
   toast(`Arquivo de ${nomes[parte].toLowerCase()} baixado. Abra no Word ou no LibreOffice para imprimir.`, { tempo: 5000 });
@@ -1107,8 +1130,7 @@ const ACOES = {
     store.acao({ tipo: 'upsert', tabela: 'congregacoes', linha: { id: uuid(), nome: limparNome(r.nome), area: limparNome(r.area) || null, ordem, ativa: true } });
   },
   'cong-reativar': t => store.acao({ tipo: 'update', tabela: 'congregacoes', id: t.dataset.id, patch: { ativa: true } }),
-  'imprimir-final': () => imprimirFinal(),
-  'imprimir-branco': () => imprimirBranco($('#mostrar-atual')?.checked),
+  'imprimir-final': () => escolherImpressao(),
   'baixar-dirigentes': () => baixarPlanilha('dirigentes'),
   'baixar-departamentos': () => baixarPlanilha('departamentos'),
   'baixar-templo': () => baixarPlanilha('templo'),
@@ -1126,7 +1148,7 @@ const ACOES = {
   },
   'imprimir-historico': t => {
     const a = porId(store.db.anos, Number(t.dataset.id));
-    toast(AVISO_IMPRESSAO, { tempo: 5000 }); imprimir(montarDocumento(store.db, a.id, { lista: a.snapshot }));
+    return escolherImpressao(a);
   },
   'recomecar-ano': async () => {
     const ano = store.ano;
@@ -1337,13 +1359,11 @@ function cartaoImprimir() {
   return `<div class="cartao"><h3 class="subtitulo" style="margin-top:0">🖨️ Imprimir / PDF</h3>
       <div class="grupo-btn">
         <button class="btn btn-primario" data-acao="pulpito">📖 Modo púlpito (ler no tablet)</button>
-        <button class="btn btn-primario" data-acao="imprimir-final">Documento final (púlpito)</button>
-        <button class="btn" data-acao="imprimir-branco">Folha em branco (reunião)</button>
+        <button class="btn btn-primario" data-acao="imprimir-final">Imprimir / Salvar PDF</button>
         <button class="btn" data-acao="baixar-dirigentes">⬇️ Arquivo dos dirigentes (Word)</button>
         <button class="btn" data-acao="baixar-departamentos">⬇️ Arquivo dos departamentos (Word)</button>
         <button class="btn" data-acao="baixar-templo">⬇️ Arquivo do Templo Central (Word)</button>
       </div>
-      <label style="display:flex;gap:.4rem;align-items:center;color:var(--tinta)"><input type="checkbox" id="mostrar-atual" checked style="width:1.3rem;height:1.3rem;min-height:0;flex:none"> Na folha em branco, mostrar o dirigente atual em letra pequena</label>
       <p class="dica">Para gerar PDF, na janela de impressão escolha “Salvar como PDF”. No celular: Compartilhar → Imprimir.</p>
     </div>`;
 }
@@ -1541,7 +1561,7 @@ window.addEventListener('keydown', e => {
     else if (e.key === 'Escape') fecharPulpito();
     return;
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && store?.ano) { e.preventDefault(); imprimirFinal(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && store?.ano) { e.preventDefault(); escolherImpressao(); }
 });
 
 // ======================================================== MODO PÚLPITO
