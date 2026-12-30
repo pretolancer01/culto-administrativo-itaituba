@@ -105,7 +105,18 @@
 .certificado img { position: absolute; width: 17.815%; left: 41.0925%; top: 10.28%; height: auto; }
 @page homenagem { size: A4 landscape; margin: 0; }
 @media print {
+  #dialogo::backdrop { display: none !important; }
   #impressao:has(.certificado) { page: homenagem; }
   .certificado { page: homenagem; break-inside: avoid; }
   .certificado + .certificado { break-before: page; }
 }
+
+.lote-certificados { border: 1px solid var(--borda); border-radius: 10px; padding: 0 .7rem; }
+.lote-certificados summary { padding: .75rem 0; cursor: pointer; color: var(--bronze); font-weight: bold; }
+.lista-certificados, .galeria-certificados { max-height: 30vh; overflow: auto; margin-bottom: .75rem; }
+.lista-certificados label { display: flex; gap: .6rem; align-items: center; padding: .6rem .2rem; margin: 0; border-top: 1px solid var(--linha); cursor: pointer; }
+.lista-certificados input[type=checkbox] { width: 1.2rem; height: 1.2rem; min-height: 0; flex: none; accent-color: var(--bronze); margin: 0; }
+.galeria-certificados { max-height: max(240px, 35vh); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+.galeria-certificados [data-ver] { cursor: pointer; padding: 0; background: transparent; border: 0; color: var(--tinta); width: 100%; font: inherit; font-size: .85rem; }
+.galeria-certificados [data-miniatura] { text-align: center; }
+.galeria-certificados .btn { margin: .25rem 0; }

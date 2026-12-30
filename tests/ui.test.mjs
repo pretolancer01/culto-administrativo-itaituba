@@ -101,12 +101,13 @@ await teste('certificados dos departamentos: histórico, função ajustável e m
       await p.waitForSelector('.previa-certificado svg');
       assert.equal(await p.locator('.escolha-certificado option').count(), 4);
       const campo = p.locator('[data-funcao-certificado]');
-      assert.equal(await campo.inputValue(), '1ª Tesoureira');
+      assert.equal(await campo.inputValue(), modo === 'individual' ? '1ª Tesoureira' : 'Técnico de som');
+      if (modo === 'todos') assert.match(await p.textContent('.previa-certificado'), /Pedro Silva/);
       const busca = p.locator('.escolha-certificado input[type=search]');
       await busca.fill('coordenador');
       assert.match(await p.textContent('.previa-certificado'), /João Alves.*Coordenador/s);
       await busca.fill('pedro');
-      assert.equal(await campo.inputValue(), 'Equipe de liderança');
+      assert.equal(await campo.inputValue(), modo === 'individual' ? 'Equipe de liderança' : 'Técnico de som');
       await campo.fill('Técnico de som');
       assert.match(await p.textContent('.previa-certificado'), /Técnico de som.*ouvir a Palavra/s);
       if (modo === 'todos') await busca.fill('templo central');
@@ -118,6 +119,33 @@ await teste('certificados dos departamentos: histórico, função ajustável e m
       if (modo === 'todos') assert.match(texto, /Diretoria Geral.*Jovens — Templo Central.*inspirou os jovens/s);
       await p.pdf({ path: SAIDA + 'departamentos-' + modo + '.pdf', preferCSSPageSize: true });
       await p.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.impresso = false; });
+      assert.ok(await p.isVisible('#dialogo'));
+      assert.equal(await busca.inputValue(), modo === 'todos' ? 'templo central' : 'pedro');
+      if (modo === 'individual') {
+        await p.click('.lote-certificados summary');
+        await p.check('[data-marcar="1"]');
+        await busca.fill('ana');
+        await p.check('[data-marcar="3"]');
+        await p.check('[data-marcar="0"]');
+        await p.click('[data-tirar="0"]');
+        assert.equal(await p.locator('[data-miniatura]').count(), 2);
+        await p.click('[data-ver="1"]');
+        await campo.fill('Técnico de áudio');
+        assert.match(await p.textContent('[data-miniatura="1"]'), /Técnico de áudio/);
+        await p.click('[data-imprimir-lote]');
+        await p.waitForFunction(() => window.impresso);
+        const lote = await p.textContent('#impressao');
+        assert.match(lote, /Pedro Silva.*Técnico de áudio.*Ana Lima.*Templo Central/s);
+        assert.doesNotMatch(lote, /João Alves|Tesoureira/);
+        await p.pdf({ path: SAIDA + 'certificados-marcados.pdf', preferCSSPageSize: true });
+        await p.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.impresso = false; });
+        assert.equal(await p.locator('[data-miniatura]').count(), 2);
+        await p.click('[data-limpar-lote]');
+        assert.ok(await p.isDisabled('[data-imprimir-lote]'));
+        await p.reload();
+        await p.waitForSelector('.numeros');
+      }
+
     }
   } finally { await contexto.close(); }
 });
@@ -140,7 +168,7 @@ await teste('certificados de 2026: busca, prévia, impressão individual e lote 
   assert.match(previa, /servir os irmãos/);
   for (const [botao, total] of [['individual', 1], ['todos', 11]]) {
     if (total > 1) {
-      await abrir();
+      assert.ok(await pc.isVisible('#dialogo'));
       await pc.fill('.escolha-certificado input', 'antonio');
       assert.equal(await pc.locator('.escolha-certificado option').count(), 1);
     }
@@ -150,6 +178,10 @@ await teste('certificados de 2026: busca, prévia, impressão individual e lote 
     await pc.pdf({ path: SAIDA + 'certificado-' + botao + '.pdf', preferCSSPageSize: true });
     await pc.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.__impresso = 0; });
   }
+  await pc.click('#dialogo button[value=cancelar]');
+  await abrir();
+  assert.match(await pc.textContent('.previa-certificado'), /Elton Rocha/);
+  await pc.click('#dialogo button[value=cancelar]');
 });
 
 

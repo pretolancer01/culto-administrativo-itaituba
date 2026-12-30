@@ -257,21 +257,86 @@ async function certificados2026(departamentos = false) {
   const descricao = c => [c.dirigente, c.nome, c.funcao].filter(Boolean).join(' — ');
   if (!lista.length) return toast('Nenhum registro encontrado em 2026.');
   const cfg = store.db.configuracoes;
-  const selecao = await dialogo({
+  const versao = store.db.anos.find(a => Number(a.ano) === 2026)?.snapshot?.gerado_em || '';
+  const chave = JSON.stringify(['culto-certificados-2026', backend.nome, usuario.papel,
+    usuario.email || usuario.nome, departamentos ? 'departamentos' : 'congregacoes']);
+  let ultimo = null;
+  try {
+    const salvo = JSON.parse(localStorage.getItem(chave));
+    if (salvo?.versao === versao && Number.isInteger(salvo.indice) && lista[salvo.indice]) {
+      ultimo = salvo.indice;
+      if (departamentos && typeof salvo.funcao === 'string' && salvo.funcao.trim()) {
+        lista[ultimo].funcao = salvo.funcao.trim().slice(0, 80);
+      }
+    }
+  } catch { /* A impressão também funciona sem armazenamento local. */ }
+  await dialogo({
     titulo: departamentos ? 'Certificados dos departamentos • 2026' : 'Certificados de gratidão • 2026',
     corpo: `<div class="escolha-certificado">
       <label>${departamentos ? 'Buscar por nome, função ou departamento' : 'Buscar dirigente ou congregação'}<input type="search" placeholder="Digite um nome" autocomplete="off"></label>
+      <details class="lote-certificados">
+        <summary>Selecionar vários <span data-contagem></span></summary>
+        <div class="lista-certificados"></div>
+        <div class="grupo-btn">
+          <button type="button" class="btn btn-primario" data-imprimir-lote disabled>Imprimir selecionados (0)</button>
+          <button type="button" class="btn btn-peq" data-limpar-lote disabled>Limpar seleção</button>
+        </div>
+        <p class="dica">Prévia dos selecionados em ordem de impressão. Toque na miniatura para abrir o certificado abaixo.</p>
+        <div class="galeria-certificados"></div>
+      </details>
       <label>Certificado individual<select aria-label="Certificado individual"></select></label>
       ${departamentos ? `<label>Função no certificado<input data-funcao-certificado maxlength="80" autocomplete="off"></label>
-        <p class="dica">Quando a função não consta no histórico, usamos “Equipe de liderança”. Ajustes valem para esta impressão e são descartados ao fechar.</p>` : ''}
+        <p class="dica">Quando a função não consta no histórico, usamos “Equipe de liderança”. A última função enviada individualmente para impressão fica salva neste aparelho.</p>` : ''}
       <div class="previa-certificado"></div>
-      <button type="button" class="btn btn-primario" data-individual>Imprimir selecionado</button>
+      <button type="button" class="btn btn-primario" data-individual>Imprimir este certificado</button>
       <button type="button" class="btn" data-todos>Imprimir todos (${lista.length})</button>
-      <p class="dica">O lote inclui ${departamentos ? 'todas as lideranças de 2026' : 'todos os dirigentes de 2026'}, mesmo com a busca ativa. Cada certificado ocupa uma folha A4 horizontal.</p>
+      <p class="dica" data-ultima-impressao hidden aria-live="polite"></p>
+      <p class="dica">“Imprimir todos” inclui ${departamentos ? 'todas as lideranças de 2026' : 'todos os dirigentes de 2026'}, mesmo com a busca ativa. Cada certificado ocupa uma folha A4 horizontal.</p>
     </div>`,
     ok: null, cancelar: 'Fechar',
-    aoAbrir(d, fechar) {
+    aoAbrir(d) {
       const busca = $('input', d), opcoes = $('select', d), individual = $('[data-individual]', d);
+      const marcados = new Set();
+      const listaVisual = $('.lista-certificados', d);
+      const galeria = $('.galeria-certificados', d);
+      const imprimirLote = $('[data-imprimir-lote]', d);
+      const limparLote = $('[data-limpar-lote]', d);
+      const indices = () => [...marcados].sort((a, b) => a - b);
+      const miniatura = i => `<button type="button" data-ver="${i}" aria-label="Ver ${h(descricao(lista[i]))}">
+        ${montarCertificados([lista[i]], cfg)}<span>${h(descricao(lista[i]))}</span></button>
+        <button type="button" class="btn btn-peq" data-tirar="${i}">Remover</button>`;
+      function marcar(i, ativo) {
+        if (ativo) {
+          marcados.add(i);
+          const item = document.createElement('div');
+          item.dataset.miniatura = i;
+          item.innerHTML = miniatura(i);
+          galeria.insertBefore(item, galeria.children[indices().indexOf(i)] || null);
+        } else {
+          marcados.delete(i);
+          $(`[data-miniatura="${i}"]`, galeria)?.remove();
+        }
+        const caixa = $(`[data-marcar="${i}"]`, listaVisual);
+        if (caixa) caixa.checked = ativo;
+        imprimirLote.disabled = limparLote.disabled = !marcados.size;
+        imprimirLote.textContent = `Imprimir selecionados (${marcados.size})`;
+        $('[data-contagem]', d).textContent = marcados.size ? `(${marcados.size})` : '';
+      }
+      listaVisual.onchange = e => marcar(Number(e.target.dataset.marcar), e.target.checked);
+      galeria.onclick = e => {
+        const botao = e.target.closest('button');
+        if (!botao) return;
+        if (botao.dataset.tirar != null) return marcar(Number(botao.dataset.tirar), false);
+        busca.value = '';
+        busca.oninput();
+        opcoes.value = botao.dataset.ver;
+        atualizar();
+        opcoes.scrollIntoView({ block: 'center' });
+      };
+      limparLote.onclick = () => indices().forEach(i => marcar(i, false));
+      imprimirLote.onclick = () => {
+        if (marcados.size) imprimir(montarCertificados(indices().map(i => lista[i]), cfg));
+      };
       const atualizar = () => {
         individual.disabled = opcoes.disabled = !opcoes.value;
         if (campo) {
@@ -287,6 +352,9 @@ async function certificados2026(departamentos = false) {
       };
       busca.oninput = () => {
         const termo = normalizar(busca.value);
+        listaVisual.innerHTML = lista.map((c, i) => normalizar(descricao(c)).includes(termo)
+          ? `<label><input type="checkbox" data-marcar="${i}" ${marcados.has(i) ? 'checked' : ''}><span>${h(descricao(c))}</span></label>`
+          : '').join('') || '<p>Nenhum resultado encontrado.</p>';
         opcoes.innerHTML = lista.map((c, i) => normalizar(descricao(c)).includes(termo)
           ? `<option value="${i}">${h(descricao(c))}</option>` : '').join('');
         atualizar();
@@ -298,17 +366,41 @@ async function certificados2026(departamentos = false) {
           const i = opcoes.value, c = lista[i];
           c.funcao = campo.value.trim() || funcoes[i];
           opcoes.selectedOptions[0].textContent = descricao(c);
+          const caixa = $(`[data-marcar="${i}"]`, listaVisual);
+          if (caixa) caixa.nextElementSibling.textContent = descricao(c);
+          if (marcados.has(Number(i))) $(`[data-miniatura="${i}"]`, galeria).innerHTML = miniatura(i);
           previa();
         };
         campo.onblur = () => { if (opcoes.value) campo.value = lista[opcoes.value].funcao; };
       }
       opcoes.onchange = atualizar;
+      const aviso = $('[data-ultima-impressao]', d);
+      const mostrarUltimo = () => {
+        aviso.hidden = ultimo === null;
+        if (ultimo !== null) aviso.textContent = 'Último envio individual para impressão: ' +
+          (ultimo + 1) + ' de ' + lista.length + ' • ' + descricao(lista[ultimo]);
+      };
       busca.oninput();
-      individual.onclick = () => fechar([lista[opcoes.value]]);
-      $('[data-todos]', d).onclick = () => fechar(lista);
+      if (ultimo !== null) {
+        opcoes.value = String(ultimo);
+        atualizar();
+      }
+      mostrarUltimo();
+      // A janela nativa não informa se o usuário confirmou ou cancelou.
+      // Registramos o envio e mantemos a prévia e o filtro abertos nos dois casos.
+      individual.onclick = () => {
+        if (!opcoes.value) return;
+        ultimo = Number(opcoes.value);
+        const registro = lista[ultimo];
+        mostrarUltimo();
+        try {
+          localStorage.setItem(chave, JSON.stringify({ versao, indice: ultimo, funcao: registro.funcao }));
+        } catch { aviso.textContent += ' • Não foi possível salvar neste aparelho.'; }
+        imprimir(montarCertificados([registro], cfg));
+      };
+      $('[data-todos]', d).onclick = () => imprimir(montarCertificados(lista, cfg));
     },
   });
-  if (selecao) imprimir(montarCertificados(selecao, cfg));
 }
 
 async function escolherModelo(comCertificados = false) {
