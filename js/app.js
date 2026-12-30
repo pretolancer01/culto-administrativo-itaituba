@@ -1068,6 +1068,18 @@ function campoLider(departamento, lider = null) {
 function telaDepartamentos() {
   const db = store.db, ano = store.ano;
   if (!ano) return '';
+  if (ano.status === 'fechado' && Array.isArray(ano.snapshot?.departamentos)) {
+    // Os nomes e a estrutura dos cargos podem mudar no cadastro do ano aberto.
+    const historico = ano.snapshot.departamentos;
+    return `<h2 class="titulo">Departamentos de ${h(ano.ano)}</h2>
+      <div class="colunas colunas-3">${TIPOS_DEP.map(([tipo, titulo]) => {
+        const grupo = historico.filter(d => d.tipo === tipo);
+        return grupo.length ? `<div><h3 class="subtitulo">${h(titulo)}</h3>
+          ${grupo.map(d => `<div class="dep"><div class="dep-cab"><span class="dep-nome">${h(d.nome)}</span></div>
+            ${(d.lideres || []).map(nome => `<div class="dep-leitura">${h(nome)}</div>`).join('') || '<div class="dep-leitura vazio">—</div>'}
+          </div>`).join('')}</div>` : '';
+      }).join('')}</div>`;
+  }
   const trava = bloqueado();
   const bloco = (tipo, titulo) => {
     const deps = departamentosAtivos(db, tipo);
@@ -1251,6 +1263,7 @@ function conflitosVice(db, anoId, congregacaoId, pessoa) {
       .map(a => 'Vice-dirigente · ' + congregacao(a.congregacao_id)),
     ...db.lideres.filter(l => l.ano_id === anoId && (l.pessoa_id === pessoa.id ||
       (!l.pessoa_id && l.nome && normalizar(l.nome) === normalizar(pessoa.nome))))
+      .filter(l => porId(db.departamentos, l.departamento_id)?.ativo !== false)
       .map(l => 'Líder · ' + (porId(db.departamentos, l.departamento_id)?.nome || 'Departamento')),
   ];
 }

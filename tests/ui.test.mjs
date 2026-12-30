@@ -71,6 +71,30 @@ await teste('editor: senha errada é recusada, a certa entra', async () => {
   assert.equal(txt, '12', 'ano novo começa com tudo aguardando decisão');
 });
 
+await teste('departamentos fechados exibem cargos e nomes da época', async () => {
+  await pc.click('[data-aba=departamentos]');
+  const impressos = await pc.evaluate(async () => {
+    const { vazio } = await import('/js/logic.js');
+    const { montarDocumento, montarPlanilhaWord } = await import('/js/print.js');
+    const db = vazio();
+    db.anos = [{ id: 1, ano: 2026, status: 'fechado' }, { id: 2, ano: 2027, status: 'aberto' }];
+    db.departamentos = [{ id: 'vice', nome: '2º Vice-Presidente', tipo: 'diretoria', ativo: true }];
+    db.lideres = [{ ano_id: 1, departamento_id: 'vice', nome: 'Nome anterior' }];
+    return [montarDocumento(db, 2), montarPlanilhaWord(db, 2, { parte: 'departamentos', preenchida: true })];
+  });
+  for (const impresso of impressos) {
+    assert.match(impresso, /2º Vice-Presidente/);
+    assert.doesNotMatch(impresso, /Nome anterior|A definir/);
+  }
+  await pc.selectOption('#seletor-ano', '1');
+  await pc.waitForSelector('#conteudo .dep-leitura');
+  assert.match(await pc.textContent('#conteudo'), /Departamentos de 2026/);
+  assert.equal(await pc.locator('#conteudo .in-lider').count(), 0);
+  await pc.selectOption('#seletor-ano', '2');
+  await pc.waitForSelector('#conteudo .in-lider');
+  await pc.click('[data-aba=congregacoes]');
+});
+
 await teste('certificados dos departamentos: histórico, função ajustável e mensagem por equipe', async () => {
   const contexto = await browser.newContext({ viewport: CELULAR, serviceWorkers: 'block' });
   try {
@@ -106,6 +130,13 @@ await teste('certificados dos departamentos: histórico, função ajustável e m
     assert.match(diretoria, /Membro da diretoria.*dedicação à obra do Senhor/s);
     assert.match(circulo, /Círculo de Oração.*dedicação a este departamento/s);
     assert.doesNotMatch(circulo, /dedicação à oração/i);
+    await p.click('[data-aba=departamentos]');
+    await p.selectOption('#seletor-ano', '1');
+    await p.waitForSelector('#conteudo .dep-leitura');
+    assert.match(await p.textContent('#conteudo'), /Ana Lima.*Pedro Silva/s);
+    await p.selectOption('#seletor-ano', '2');
+    await p.waitForSelector('#conteudo .in-lider');
+    await p.click('[data-aba=resumo]');
     for (const modo of ['individual','todos']) {
       await p.click('#btn-imprimir');
       await p.click('[data-modelo=certificados-departamentos]');

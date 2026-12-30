@@ -55,6 +55,11 @@ function numerosCongregacoes(congregacoes) {
   return c => String(numeros.get(c)).padStart(2, '0');
 }
 
+function cargoOrganograma2027(ano, d) {
+  return ano === 2027 && (['diretoria', 'administrativa'].includes(d.tipo) ||
+    ['Departamento de Obras', 'Departamento Pessoal', 'Comissão de Conselho e Doutrina', 'Departamento de Patrimônio'].includes(d.nome));
+}
+
 function listaParaImprimir(db, anoId, lista) {
   const ano = db.anos.find(a => a.id === anoId);
   if (lista || ano?.snapshot) return lista || ano.snapshot;
@@ -69,7 +74,7 @@ function listaParaImprimir(db, anoId, lista) {
     if (pessoa) c.dirigente = nomeNoAno(db, pessoa, anterior.id) + ' (' + anterior.ano + ')';
   });
   atual.departamentos.forEach((d, indice) => {
-    if (d.lideres.length || d.pendente) return;
+    if (d.lideres.length || d.pendente || cargoOrganograma2027(ano.ano, d)) return;
     d.lideres = lideresDe(db, anterior.id, departamentos[indice].id)
       .map(l => nomeLider(db, l)).filter(Boolean).map(nome => nome + ' (' + anterior.ano + ')');
   });
@@ -174,7 +179,8 @@ function blocoDepartamentos(lista, tipo, branco, cfg, word = false) {
     cor, departamento: true, detalhe: dataPorExtenso(lista.data_culto),
     identificacao: titulo, pagina: indice + 1 + ' de ' + grupos.length,
     blocos: grupo.map(d => {
-      const lideres = d.lideres?.length ? d.lideres : ['A definir'];
+      const vaga = cargoOrganograma2027(lista.ano, d);
+      const lideres = d.lideres?.length ? d.lideres : [vaga ? '' : 'A definir'];
       return `<div class="registro-area">
         <div class="nome"><h2>${esc(d.nome)}</h2></div>
         <div class="linha">Responsáveis <span>${branco ? '' : lideres.map(esc).join('<br>')}</span></div>
