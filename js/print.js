@@ -1,6 +1,6 @@
 // Monta o documento de leitura no púlpito e a folha em branco para a reunião.
 import { imprimirNoApp } from './nativo.js';
-import { normalizar, listaFinal, dirigenteAnterior, nomeNoAno, sigla, congregacoesAtivas, anoAnterior, departamentosAtivos, lideresDe, nomeLider } from './logic.js';
+import { listaFinal, dirigenteAnterior, nomeNoAno, sigla, congregacoesAtivas, anoAnterior, departamentosAtivos, lideresDe, nomeLider } from './logic.js';
 
 const LOGO_PADRAO = 'img/logo.png';
 
@@ -304,39 +304,29 @@ export function liderancas2026(db) {
   });
 }
 
-const mensagensDeServico = [
-  [/vice-presidente/, 'Seu apoio à presidência fortaleceu a união entre as congregações do campo.'],
-  [/secretar/, 'Seu zelo pelos registros da igreja ajuda a preservar a história da nossa comunidade.'],
-  [/tesour|financeir/, 'Agradecemos o cuidado com que administrou os recursos confiados à igreja.'],
-  [/fiscal/, 'Seu trabalho na conferência das contas contribuiu para a transparência da igreja.'],
-  [/juridic/, 'Sua orientação ajudou a igreja a tomar decisões com prudência e responsabilidade.'],
-  [/oracao/, 'Sua dedicação à oração encorajou a igreja a interceder pelas famílias.'],
-  [/jovens|umadi/, 'Seu exemplo inspirou os jovens a viver a fé e a servir a Cristo.'],
-  [/adolescentes|unaadi/, 'Sua escuta e orientação ajudaram os adolescentes a caminhar com Cristo.'],
-  [/criancas|diadi/, 'Seu carinho ajudou as crianças a conhecer a Palavra e o amor de Jesus.'],
-  [/cemini/, 'Sua dedicação fortaleceu a comunhão e o trabalho da equipe do CEMINI.'],
-  [/cruzada|evangelist|missoes/, 'Sua cooperação ajudou a levar a mensagem do Evangelho a mais famílias.'],
-  [/escola biblica|ebd/, 'Seu empenho fez do estudo da Palavra um momento de aprendizado e comunhão.'],
-  [/discipulado|dndadi/, 'Seu cuidado ajudou novos discípulos a dar os primeiros passos na fé.'],
-  [/itadi/, 'Sua dedicação ao ITADI encorajou os irmãos a crescer no conhecimento da Palavra.'],
-  [/\bsom\b/, 'Seu cuidado com o som ajudou a igreja a ouvir a Palavra e a participar do louvor.'],
-  [/escola de musica/, 'Seu incentivo ajudou novos músicos a desenvolver seus dons para servir a Deus.'],
-  [/orquestra|coral|banda/, 'Sua dedicação à música ajudou a igreja a louvar a Deus em comunhão.'],
-  [/midia/, 'Seu trabalho ajudou a levar a mensagem dos cultos a quem estava longe.'],
-  [/assistencia social/, 'Seu cuidado com as famílias em necessidade expressou o amor de Cristo.'],
-  [/visita/, 'Sua presença nos lares levou uma palavra de esperança e consolo às famílias.'],
-  [/recepcao/, 'Seu acolhimento fez com que irmãos e visitantes se sentissem em casa.'],
-  [/porteiro/, 'Sua atenção às portas do templo ajudou a receber cada pessoa com cuidado.'],
-  [/ornamentacao/, 'Seu capricho na preparação do ambiente expressou reverência pela Santa Ceia.'],
-  [/santa ceia/, 'Seu serviço na organização da Santa Ceia ajudou a igreja a celebrar em comunhão.'],
-  [/radio/, 'Seu trabalho no rádio levou a Palavra de Deus aos lares de nossa região.'],
-  [/patrimonio/, 'Seu zelo pelo patrimônio ajudou a conservar os espaços onde a igreja se reúne.'],
-];
+function homenagem2026(c) {
+  if (c.tipo === 'diretoria') {
+    return [
+      'Damos graças a Deus por sua vida e por sua dedicação à obra do Senhor em 2026.',
+      'Seu trabalho junto à diretoria foi uma expressão de amor e serviço à igreja.',
+    ];
+  }
+  if (c.setor) {
+    return [
+      'Agradecemos a Deus por sua vida e por sua dedicação a este departamento em 2026.',
+      'Seu compromisso com a equipe e sua disposição para servir fortaleceram a obra de Deus.',
+    ];
+  }
+  return [
+    'Agradecemos a Deus por sua vida e pela maneira como conduziu a igreja.',
+    'Seu cuidado em servir os irmãos fez desta congregação um lugar de acolhimento.',
+  ];
+}
 
-function mensagemDepartamento(c) {
-  const setor = normalizar(c.setor);
-  return mensagensDeServico.find(([regra]) => regra.test(setor))?.[1]
-    || 'Seu serviço junto à equipe fortaleceu a comunhão entre os irmãos.';
+// O cargo original continua disponível para busca e seleção.
+function funcaoImpressa(c) {
+  if (c.tipo === 'diretoria' && /presiden/i.test(c.funcao)) return 'Membro da diretoria';
+  return c.funcao || 'dirigente da';
 }
 
 const cantosCertificado = ['','translate(842 0) scale(-1 1)','translate(0 595) scale(1 -1)','translate(842 595) scale(-1 -1)']
@@ -370,13 +360,12 @@ export function montarCertificados(registros, cfg) {
       <text x="421" y="185" font-size="17" letter-spacing="3" fill="#765322">2026</text>
       ${texto('Em homenagem a', 228, 15, 'italic')}
       ${texto(c.dirigente.trim(), 276, 41, 'bold', 654)}
-      ${texto(c.funcao || 'dirigente da', 307, departamentos ? 19 : 15, 'italic', 640)}
+      ${texto(funcaoImpressa(c), 307, departamentos ? 19 : 15, 'italic', 640)}
       ${texto(departamentos ? c.nome : 'Congregação ' + c.nome.trim().replace(/^congregação\s+/i, ''), 345, 29, '', 660, '#765322')}
-      ${texto(departamentos ? 'Damos graças a Deus por sua vida e pela dedicação com que serviu em 2026.' : 'Agradecemos a Deus por sua vida e pela maneira como conduziu a igreja.', 390, 14.5)}
-      ${texto(departamentos ? mensagemDepartamento(c) : 'Seu cuidado em servir os irmãos fez desta congregação um lugar de acolhimento.', 413, 14.5)}
+      ${homenagem2026(c).map((linha, i) => texto(linha, 390 + i * 23, 14.5)).join('')}
       <path d="M295 497h252" stroke="${tinta}" stroke-width=".55"/>
       ${texto(cfg.pastor_presidente || 'Pr. Elienai Correa Ribeiro', 518, 14, 'bold', 400)}
-      <text x="421" y="536" font-family="Calibri, sans-serif" font-size="12">Pastor Presidente</text>
+      ${c.tipo === 'diretoria' ? '' : '<text x="421" y="536" font-family="Calibri, sans-serif" font-size="12">Pastor Presidente</text>'}
     </svg>
     <img alt="Assembleia de Deus em Itaituba" src="${esc(cfg.logo || LOGO_PADRAO)}">
   </section>`).join('');

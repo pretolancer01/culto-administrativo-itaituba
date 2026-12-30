@@ -95,6 +95,17 @@ await teste('certificados dos departamentos: histórico, função ajustável e m
     await p.fill('[name=senha]', 'demo1234');
     await p.click('#form-login button[type=submit]');
     await p.waitForSelector('.numeros');
+    const [diretoria, circulo] = await p.evaluate(async () => {
+      const { montarCertificados } = await import('/js/print.js');
+      return [
+        { tipo: 'diretoria', nome: 'Diretoria Geral', setor: '1º Vice-Presidente', funcao: '1º Vice-Presidente' },
+        { tipo: 'geral', nome: 'Círculo de Oração', setor: 'Círculo de Oração', funcao: 'Equipe de liderança' },
+      ].map(c => montarCertificados([{ ...c, dirigente: 'Nome de teste' }], {}));
+    });
+    assert.doesNotMatch(diretoria, /presiden/i);
+    assert.match(diretoria, /Membro da diretoria.*dedicação à obra do Senhor/s);
+    assert.match(circulo, /Círculo de Oração.*dedicação a este departamento/s);
+    assert.doesNotMatch(circulo, /dedicação à oração/i);
     for (const modo of ['individual','todos']) {
       await p.click('#btn-imprimir');
       await p.click('[data-modelo=certificados-departamentos]');
@@ -109,14 +120,14 @@ await teste('certificados dos departamentos: histórico, função ajustável e m
       await busca.fill('pedro');
       assert.equal(await campo.inputValue(), modo === 'individual' ? 'Equipe de liderança' : 'Técnico de som');
       await campo.fill('Técnico de som');
-      assert.match(await p.textContent('.previa-certificado'), /Técnico de som.*ouvir a Palavra/s);
+      assert.match(await p.textContent('.previa-certificado'), /Técnico de som.*dedicação a este departamento/s);
       if (modo === 'todos') await busca.fill('templo central');
       await p.click('[data-' + modo + ']');
       await p.waitForFunction(() => window.impresso);
       assert.equal(await p.locator('#impressao .certificado').count(), modo === 'todos' ? 4 : 1);
       const texto = await p.textContent('#impressao');
       assert.match(texto, /Técnico de som/);
-      if (modo === 'todos') assert.match(texto, /Diretoria Geral.*Jovens — Templo Central.*inspirou os jovens/s);
+      if (modo === 'todos') assert.match(texto, /Diretoria Geral.*dedicação à obra do Senhor.*Jovens — Templo Central.*fortaleceram a obra de Deus/s);
       await p.pdf({ path: SAIDA + 'departamentos-' + modo + '.pdf', preferCSSPageSize: true });
       await p.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.impresso = false; });
       assert.ok(await p.isVisible('#dialogo'));
