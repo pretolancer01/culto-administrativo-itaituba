@@ -100,14 +100,14 @@
 
 .escolha-certificado { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .escolha-certificado :is(input,select) { width: 100%; }
-.certificado { position: relative; width: 100%; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-.certificado svg { display: block; width: 100%; height: auto; }
+.organograma, .certificado { position: relative; width: 100%; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.organograma svg, .certificado svg { display: block; width: 100%; height: auto; }
 .certificado img { position: absolute; width: 17.815%; left: 41.0925%; top: 10.28%; height: auto; }
 @page homenagem { size: A4 landscape; margin: 0; }
 @media print {
   #dialogo::backdrop { display: none !important; }
-  #impressao:has(.certificado) { page: homenagem; }
-  .certificado { page: homenagem; break-inside: avoid; }
+  #impressao:has(.certificado, .organograma) { page: homenagem; }
+  .organograma, .certificado { page: homenagem; break-inside: avoid; }
   .certificado + .certificado { break-before: page; }
 }
 

@@ -71,6 +71,57 @@ await teste('editor: senha errada é recusada, a certa entra', async () => {
   assert.equal(txt, '12', 'ano novo começa com tudo aguardando decisão');
 });
 
+await teste('organograma 2027: cadastro por cargo, vacâncias, funções do Conselho e impressão', async () => {
+  const contexto = await browser.newContext({ viewport: CELULAR, serviceWorkers: 'block' });
+  try {
+    const p = await contexto.newPage();
+    p.setDefaultTimeout(8000);
+    await p.addInitScript(() => { window.print = () => { window.impresso = true; }; });
+    await p.route('**/js/backend-demo.js', async rota => {
+      const response = await rota.fetch();
+      const body = (await response.text()).replace('return { db, auditoria:', `
+        const cargos = [
+          ['diretoria', 'Pastor Presidente', ['Pr. João Silva']],
+          ['diretoria', '2º Vice-Presidente', []],
+          ['diretoria', 'Conselho Fiscal — 2º Efetivo', ['Ana', 'Presidente']],
+          ['diretoria', 'Conselho Fiscal — 1º Suplente', ['Rui', 'Relator']],
+          ['administrativa', 'Financeiro', ['Maria dos Santos Souza Silva de Oliveira e Almeida']],
+          ['geral', 'Departamento de Patrimônio', ['A & B'], ['C'], ['D']],
+        ];
+        db.departamentos = []; db.lideres = [];
+        for (const [tipo, nome, ...pessoas] of cargos) {
+          const id = uuid();
+          db.departamentos.push({id, tipo, nome, ativo: true});
+          pessoas.forEach(([nome, funcao], ordem) => db.lideres.push({ departamento_id: id,
+            ano_id: nome ? 2 : 1, nome: nome || 'Somente 2026', funcao, ordem, id: uuid() }));
+        }
+        return { db, auditoria:`);
+      await rota.fulfill({ response, body });
+    });
+    await p.goto(URL_APP);
+    await p.click('#trocar-entrada');
+    await p.fill('[name=email]', 'elias@exemplo.com');
+    await p.fill('[name=senha]', 'demo1234');
+    await p.click('#form-login button[type=submit]');
+    await p.waitForSelector('.numeros');
+    await p.click('[data-aba=departamentos]');
+    await p.click('[data-acao=organograma-2027]');
+    await p.waitForFunction(() => window.impresso);
+    const linhas = await p.locator('#impressao .organograma text').allTextContents();
+    assert.ok(linhas.includes('Pr. João Silva') && linhas.includes('A & B, C e D'));
+    assert.equal(linhas.filter(t => t === 'Ana').length, 2);
+    assert.equal(linhas.filter(t => t === 'Rui').length, 2);
+    assert.doesNotMatch(linhas.join(' '), /Somente 2026|A definir|Fulano de Tal/);
+    await p.pdf({ path: SAIDA + 'organograma-2027.pdf', preferCSSPageSize: true });
+    await p.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.impresso = false; });
+    await p.selectOption('#seletor-ano', '1');
+    await p.click('#btn-imprimir');
+    await p.click('[data-modelo=organograma-2027]');
+    await p.waitForFunction(() => window.impresso);
+    assert.deepEqual(await p.locator('#impressao .organograma text').allTextContents(), linhas);
+  } finally { await contexto.close(); }
+});
+
 await teste('departamentos fechados exibem cargos e nomes da época', async () => {
   await pc.click('[data-aba=departamentos]');
   const impressos = await pc.evaluate(async () => {

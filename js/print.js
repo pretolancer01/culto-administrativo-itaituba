@@ -1,6 +1,6 @@
 // Monta o documento de leitura no púlpito e a folha em branco para a reunião.
 import { imprimirNoApp } from './nativo.js';
-import { listaFinal, dirigenteAnterior, nomeNoAno, sigla, congregacoesAtivas, anoAnterior, departamentosAtivos, lideresDe, nomeLider } from './logic.js';
+import { normalizar, listaFinal, dirigenteAnterior, nomeNoAno, sigla, congregacoesAtivas, anoAnterior, departamentosAtivos, lideresDe, nomeLider } from './logic.js';
 
 const LOGO_PADRAO = 'img/logo.png';
 
@@ -375,4 +375,82 @@ export function montarCertificados(registros, cfg) {
     </svg>
     <img alt="Assembleia de Deus em Itaituba" src="${esc(cfg.logo || LOGO_PADRAO)}">
   </section>`).join('');
+}
+
+// A lista de impressão comum pode sugerir nomes do ano anterior. No organograma
+// só entram os vínculos do próprio ano, inclusive quando ele já estiver fechado.
+export function montarOrganograma2027(db) {
+  const ano = db.anos.find(a => Number(a.ano) === 2027);
+  if (!ano) return '';
+  const lista = ano.snapshot || listaFinal(db, ano.id);
+  const chave = s => normalizar(s).replace(/[ºª°]/g, '').replace(/[-–—]/g, ' ').replace(/\s+/g, ' ');
+  const cargos = new Map();
+  const fiscais = [];
+  for (const d of lista.departamentos) {
+    const pessoas = (d.lideres || []).map(l => {
+      const [nome, funcao = ''] = String(l || '').split(' · ');
+      return { nome: nome.trim(), funcao: chave(funcao) };
+    }).filter(p => p.nome && !/^(vag[oa]|a definir|pendente|[-–—]+)$/i.test(p.nome));
+    const nome = chave(d.nome);
+    cargos.set(d.tipo + '/' + nome, pessoas);
+    if (d.tipo === 'diretoria' && nome.startsWith('conselho fiscal ')) fiscais.push(...pessoas);
+  }
+  const juntar = pessoas => {
+    const nomes = pessoas.map(p => p.nome);
+    return nomes.length > 1 ? nomes.slice(0, -1).join(', ') + ' e ' + nomes.at(-1) : nomes[0] || '';
+  };
+  const nomes = (tipo, cargo) => juntar(cargos.get(tipo + '/' + chave(cargo)) || []);
+  const verde = '#14443f', cinza = '#425c61', tinta = '#213b40';
+  const fonte = 'Calibri, Arial, sans-serif';
+  const ctx = document.createElement('canvas').getContext('2d');
+  const itens = [];
+  function texto(x, y, valor, tam, cor = tinta, negrito = false, largura = 750, familia = fonte) {
+    if (!valor) return;
+    const peso = negrito ? 700 : 400;
+    ctx.font = `${peso} ${tam}px ${familia}`;
+    const tamanho = tam * Math.min(1, largura / ctx.measureText(valor).width);
+    itens.push(`<text x="${x}" y="${y}" fill="${cor}" font-family="${familia}" font-size="${tamanho}" font-weight="${peso}">${esc(valor)}</text>`);
+  }
+  function caixa(x, y, w, h, cor, r = 8) {
+    itens.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${cor}"/>`);
+  }
+  function linha(caminho) {
+    itens.push(`<path d="${caminho}" stroke="#9bafa8" fill="none"/>`);
+  }
+  function painel(x, y, w, h, titulo, subtitulo, fundo = '#edf5f1') {
+    caixa(x, y, w, h, fundo);
+    texto(x+13, y+21, titulo, 15, verde, true, w-26);
+    texto(x+13, y+37, subtitulo, 10.5, cinza, false, w-26);
+  }
+  function campo(x, y, w, recuo, rotulo, valor) {
+    texto(x, y, rotulo, 11.4, tinta, true, recuo-4);
+    caixa(x+recuo, y-15, w-recuo, 18, '#fff', 0);
+    linha(`M${x+recuo} ${y+3}H${x+w}`);
+    texto(x+recuo+3, y-2, valor, 10, tinta, false, w-recuo-6, 'Arial, sans-serif');
+  }
+  texto(30, 28, 'ASSEMBLEIA DE DEUS EM ITAITUBA   /   PA', 10, '#855719', true);
+  texto(30, 58, 'Organograma da igreja', 25, verde, false, 570, 'Georgia, serif');
+  texto(638, 34, 'PLANEJAMENTO', 10, cinza, true, 83);
+  texto(726, 50, '2027', 29, verde, false, 86, 'Georgia, serif');
+  caixa(276, 68, 290, 34, verde);
+  itens.push('<text x="421" y="90" text-anchor="middle" fill="white" font-size="17" font-weight="700">Assembleia Geral</text>');
+  linha('M421 102V112 M221 122V112H621V122 M221 361V379 M221 370H621V379 M30 551H812');
+  painel(30, 122, 382, 239, 'Diretoria Geral', '8 cargos na composição proposta para 2027');
+  const diretoria = ['Pastor Presidente', '1º Vice-Presidente', '2º Vice-Presidente', '3º Vice-Presidente',
+    '1º Secretário', '2º Secretário', '1º Tesoureiro', '2º Tesoureiro'];
+  diretoria.forEach((cargo, i) => campo(43, 183+i*23, 356, 105, cargo, nomes('diretoria', cargo)));
+  painel(430, 122, 382, 239, 'Conselho Fiscal', '3 efetivos e 3 suplentes  •  arts. 34, 35 e 47, I');
+  ['1º Efetivo', '2º Efetivo', '3º Efetivo', '1º Suplente', '2º Suplente', '3º Suplente'].forEach((cargo, i) =>
+    campo(443, 183+i*23, 356, 83, cargo, nomes('diretoria', 'Conselho Fiscal — ' + cargo)));
+  texto(443, 321, 'Funções designadas entre os eleitos, sem vagas adicionais', 10, cinza, false, 355);
+  campo(443, 345, 172, 56, 'Presidente', juntar(fiscais.filter(p => /^president[ea]\b/.test(p.funcao))));
+  campo(630, 345, 169, 42, 'Relator', juntar(fiscais.filter(p => /^relatora?\b/.test(p.funcao))));
+  painel(30, 379, 431, 156, 'Demais órgãos de apoio à Diretoria', 'Responsáveis  •  art. 47, incisos II a V', '#fcf3e3');
+  ['Comissão de Conselho e Doutrina', 'Departamento de Patrimônio', 'Departamento Pessoal', 'Departamento de Obras']
+    .forEach((cargo, i) => campo(43, 439+i*27, 405, 172, cargo, nomes('geral', cargo)));
+  painel(478, 379, 334, 156, 'Equipe administrativa', 'Apoio operacional  •  2027', '#f0f3f6');
+  ['Secretaria', 'Financeiro', 'Apoio', 'Serviços gerais'].forEach((cargo, i) =>
+    campo(491, 439+i*27, 308, 82, cargo, nomes('administrativa', cargo)));
+  texto(30, 569, 'Proposta de organização para 2027. O art. 25 do Estatuto de 2009 lista um vice-presidente. O art. 29 usa o plural sem fixar o número de vagas.', 10.5, cinza, false, 782);
+  return `<section class="organograma"><svg viewBox="0 0 842 595" font-family="${fonte}" aria-label="Organograma de 2027">${itens.join('')}</svg></section>`;
 }

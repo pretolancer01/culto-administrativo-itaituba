@@ -2,7 +2,7 @@ import { criarCalendario } from './calendario.js';
 import { Store } from './store.js';
 import { criarBackendSupabase } from './backend-supabase.js';
 import { criarBackendDemo } from './backend-demo.js';
-import { liderancas2026, dirigentes2026, montarCertificados, montarDocumento, montarPlanilhaWord, PARTES_PLANILHA, imprimir, dataPorExtenso } from './print.js';
+import { montarOrganograma2027, liderancas2026, dirigentes2026, montarCertificados, montarDocumento, montarPlanilhaWord, PARTES_PLANILHA, imprimir, dataPorExtenso } from './print.js';
 import { nativo, infoApp, corpoInstalar, instalarNoNavegador, procurarAtualizacao, baixarAtualizacao, salvarNoApp, LINK } from './nativo.js';
 import {
   SITUACOES, CARGOS, sigla, nomeComCargo, nomeLider, normalizar, limparNome, uuid, porId, congregacoesAtivas,
@@ -403,6 +403,13 @@ async function certificados2026(departamentos = false) {
   });
 }
 
+function imprimirOrganograma2027() {
+  const html = montarOrganograma2027(store.db);
+  if (!html) return toast('O ano de 2027 ainda não está cadastrado.');
+  toast(store.status === 'online' ? AVISO_IMPRESSAO : 'Impressão com os dados disponíveis neste aparelho.');
+  imprimir(html);
+}
+
 async function escolherModelo(comCertificados = false) {
   return dialogo({
     titulo: 'Como deseja imprimir?',
@@ -411,6 +418,7 @@ async function escolherModelo(comCertificados = false) {
       <p class="dica">Mostra os nomes escolhidos. Para decisões pendentes, indica o nome anterior com o ano de referência.</p>
       <button type="button" data-modelo="branco" class="btn">Em branco</button>
       <p class="dica">Deixa os nomes livres para preencher à mão. Os dois modelos têm espaço para observações.</p>
+      ${comCertificados && store.db.anos.some(a => a.ano === 2027) ? '<button type="button" data-modelo="organograma-2027" class="btn">Organograma de 2027</button>' : ''}
       ${comCertificados ? '<button type="button" data-modelo="certificados" class="btn">Certificados dos dirigentes de 2026</button><button type="button" data-modelo="certificados-departamentos" class="btn">Certificados dos departamentos de 2026</button>' : ''}
     </div>`,
     ok: null,
@@ -423,6 +431,7 @@ async function escolherModelo(comCertificados = false) {
 async function escolherImpressao(ano = store?.ano) {
   if (!ano) return;
   const modo = await escolherModelo(true);
+  if (modo === 'organograma-2027') return imprimirOrganograma2027();
   if (modo === 'certificados' || modo === 'certificados-departamentos') {
     // O mesmo diálogo será reutilizado. Aguarda o fechamento do menu anterior.
     await new Promise(resolve => $('#dialogo').addEventListener('close', resolve, { once: true }));
@@ -1119,6 +1128,7 @@ function telaDepartamentos() {
   return `
   <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
     <h2 class="titulo" style="margin:0">Departamentos</h2>
+    ${ano.ano === 2027 ? '<button type="button" class="btn" data-acao="organograma-2027">🖨️ Imprimir organograma de 2027</button>' : ''}
     ${leitura() ? '' : `<button class="btn ${ui.editarDeps ? 'btn-primario' : ''}" data-acao="dep-editar">${ui.editarDeps ? '✓ Concluir edição' : '✎ Editar departamentos'}</button>`}
   </div>
   ${!leitura() && anoFechado() ? '<p class="dica">Este ano está fechado. Selecione o ano aberto para adicionar lideranças.</p>' : ''}
@@ -1478,6 +1488,7 @@ const ACOES = {
     store.acao({ tipo: 'upsert', tabela: 'congregacoes', linha: { id: uuid(), nome: limparNome(r.nome), area: limparNome(r.area) || null, ordem, ativa: true } });
   },
   'cong-reativar': t => store.acao({ tipo: 'update', tabela: 'congregacoes', id: t.dataset.id, patch: { ativa: true } }),
+  'organograma-2027': imprimirOrganograma2027,
   'certificados-2026': () => certificados2026(),
   'certificados-departamentos': () => certificados2026(true),
   'imprimir-final': () => escolherImpressao(),
@@ -1710,6 +1721,7 @@ function cartaoImprimir() {
       <div class="grupo-btn">
         <button class="btn btn-primario" data-acao="pulpito">📖 Modo púlpito (ler no tablet)</button>
         <button class="btn btn-primario" data-acao="imprimir-final">Imprimir / Salvar PDF</button>
+        ${store.db.anos.some(a => a.ano === 2027) ? '<button class="btn" data-acao="organograma-2027">Organograma de 2027</button>' : ''}
         <button class="btn" data-acao="certificados-2026">Certificados dos dirigentes de 2026</button>
         <button class="btn" data-acao="certificados-departamentos">Certificados dos departamentos de 2026</button>
         <button class="btn" data-acao="baixar-dirigentes">⬇️ Arquivo dos dirigentes (Word)</button>
