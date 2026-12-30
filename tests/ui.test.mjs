@@ -71,6 +71,57 @@ await teste('editor: senha errada é recusada, a certa entra', async () => {
   assert.equal(txt, '12', 'ano novo começa com tudo aguardando decisão');
 });
 
+await teste('certificados dos departamentos: histórico, função ajustável e mensagem por equipe', async () => {
+  const contexto = await browser.newContext({ viewport: CELULAR, serviceWorkers: 'block' });
+  try {
+    const p = await contexto.newPage();
+    p.setDefaultTimeout(6000);
+    await p.addInitScript(() => { window.print = () => { window.impresso = true; }; });
+    await p.route('**/js/backend-demo.js', async rota => {
+      const response = await rota.fetch();
+      const body = (await response.text()).replace('db.anos[0].snapshot = listaFinal(db, 1);', `
+        db.anos[0].snapshot = listaFinal(db, 1);
+        db.anos[0].snapshot.departamentos = [
+          { tipo: 'diretoria', nome: '1ª Tesoureira', lideres: ['Ana Lima'] },
+          { tipo: 'geral', nome: 'Som', lideres: ['Pedro Silva', 'João Alves · Coordenador'] },
+          { tipo: 'local', nome: 'Jovens', lideres: ['Ana Lima'] },
+          { tipo: 'geral', nome: 'Mídia', lideres: [] }
+        ];`);
+      await rota.fulfill({ response, body });
+    });
+    await p.goto(URL_APP);
+    await p.click('#trocar-entrada');
+    await p.fill('[name=email]', 'elias@exemplo.com');
+    await p.fill('[name=senha]', 'demo1234');
+    await p.click('#form-login button[type=submit]');
+    await p.waitForSelector('.numeros');
+    for (const modo of ['individual','todos']) {
+      await p.click('#btn-imprimir');
+      await p.click('[data-modelo=certificados-departamentos]');
+      await p.waitForSelector('.previa-certificado svg');
+      assert.equal(await p.locator('.escolha-certificado option').count(), 4);
+      const campo = p.locator('[data-funcao-certificado]');
+      assert.equal(await campo.inputValue(), '1ª Tesoureira');
+      const busca = p.locator('.escolha-certificado input[type=search]');
+      await busca.fill('coordenador');
+      assert.match(await p.textContent('.previa-certificado'), /João Alves.*Coordenador/s);
+      await busca.fill('pedro');
+      assert.equal(await campo.inputValue(), 'Equipe de liderança');
+      await campo.fill('Técnico de som');
+      assert.match(await p.textContent('.previa-certificado'), /Técnico de som.*ouvir a Palavra/s);
+      if (modo === 'todos') await busca.fill('templo central');
+      await p.click('[data-' + modo + ']');
+      await p.waitForFunction(() => window.impresso);
+      assert.equal(await p.locator('#impressao .certificado').count(), modo === 'todos' ? 4 : 1);
+      const texto = await p.textContent('#impressao');
+      assert.match(texto, /Técnico de som/);
+      if (modo === 'todos') assert.match(texto, /Diretoria Geral.*Jovens — Templo Central.*inspirou os jovens/s);
+      await p.pdf({ path: SAIDA + 'departamentos-' + modo + '.pdf', preferCSSPageSize: true });
+      await p.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.impresso = false; });
+    }
+  } finally { await contexto.close(); }
+});
+
 await teste('certificados de 2026: busca, prévia, impressão individual e lote completo', async () => {
   const abrir = async () => {
     await pc.click('#btn-imprimir');

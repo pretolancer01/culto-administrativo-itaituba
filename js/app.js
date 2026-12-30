@@ -2,7 +2,7 @@ import { criarCalendario } from './calendario.js';
 import { Store } from './store.js';
 import { criarBackendSupabase } from './backend-supabase.js';
 import { criarBackendDemo } from './backend-demo.js';
-import { dirigentes2026, montarCertificados, montarDocumento, montarPlanilhaWord, PARTES_PLANILHA, imprimir, dataPorExtenso } from './print.js';
+import { liderancas2026, dirigentes2026, montarCertificados, montarDocumento, montarPlanilhaWord, PARTES_PLANILHA, imprimir, dataPorExtenso } from './print.js';
 import { nativo, infoApp, corpoInstalar, instalarNoNavegador, procurarAtualizacao, baixarAtualizacao, salvarNoApp, LINK } from './nativo.js';
 import {
   SITUACOES, CARGOS, sigla, nomeComCargo, nomeLider, normalizar, limparNome, uuid, porId, congregacoesAtivas,
@@ -251,35 +251,57 @@ window.addEventListener('beforeprint', () => {
 });
 
 const AVISO_IMPRESSAO = '🖨️ Abrindo a impressão… Para PDF, escolha “Salvar como PDF”.';
-async function certificados2026() {
-  const lista = dirigentes2026(store.db);
-  if (!lista.length) return toast('Nenhum dirigente registrado em 2026.');
+async function certificados2026(departamentos = false) {
+  const lista = departamentos ? liderancas2026(store.db) : dirigentes2026(store.db);
+  const funcoes = lista.map(c => c.funcao);
+  const descricao = c => [c.dirigente, c.nome, c.funcao].filter(Boolean).join(' — ');
+  if (!lista.length) return toast('Nenhum registro encontrado em 2026.');
   const cfg = store.db.configuracoes;
   const selecao = await dialogo({
-    titulo: 'Certificados de gratidão • 2026',
+    titulo: departamentos ? 'Certificados dos departamentos • 2026' : 'Certificados de gratidão • 2026',
     corpo: `<div class="escolha-certificado">
-      <label>Buscar dirigente ou congregação<input type="search" placeholder="Digite um nome" autocomplete="off"></label>
+      <label>${departamentos ? 'Buscar por nome, função ou departamento' : 'Buscar dirigente ou congregação'}<input type="search" placeholder="Digite um nome" autocomplete="off"></label>
       <label>Certificado individual<select aria-label="Certificado individual"></select></label>
+      ${departamentos ? `<label>Função no certificado<input data-funcao-certificado maxlength="80" autocomplete="off"></label>
+        <p class="dica">Quando a função não consta no histórico, usamos “Equipe de liderança”. Ajustes valem para esta impressão e são descartados ao fechar.</p>` : ''}
       <div class="previa-certificado"></div>
       <button type="button" class="btn btn-primario" data-individual>Imprimir selecionado</button>
       <button type="button" class="btn" data-todos>Imprimir todos (${lista.length})</button>
-      <p class="dica">O lote inclui todos os dirigentes de 2026, mesmo com a busca ativa. Cada certificado ocupa uma folha A4 horizontal.</p>
+      <p class="dica">O lote inclui ${departamentos ? 'todas as lideranças de 2026' : 'todos os dirigentes de 2026'}, mesmo com a busca ativa. Cada certificado ocupa uma folha A4 horizontal.</p>
     </div>`,
     ok: null, cancelar: 'Fechar',
     aoAbrir(d, fechar) {
       const busca = $('input', d), opcoes = $('select', d), individual = $('[data-individual]', d);
       const atualizar = () => {
         individual.disabled = opcoes.disabled = !opcoes.value;
+        if (campo) {
+          campo.disabled = !opcoes.value;
+          campo.value = lista[opcoes.value]?.funcao || '';
+        }
+        previa();
+      };
+      const campo = $('[data-funcao-certificado]', d);
+      const previa = () => {
         $('.previa-certificado', d).innerHTML = opcoes.value
-          ? montarCertificados([lista[opcoes.value]], cfg) : '<p>Nenhum dirigente encontrado.</p>';
+          ? montarCertificados([lista[opcoes.value]], cfg) : '<p>Nenhum resultado encontrado.</p>';
       };
       busca.oninput = () => {
         const termo = normalizar(busca.value);
-        opcoes.innerHTML = lista.map((c, i) => normalizar(c.dirigente + ' ' + c.nome).includes(termo)
-          ? `<option value="${i}">${h(c.dirigente)} — ${h(c.nome)}</option>` : '').join('');
+        opcoes.innerHTML = lista.map((c, i) => normalizar(descricao(c)).includes(termo)
+          ? `<option value="${i}">${h(descricao(c))}</option>` : '').join('');
         atualizar();
       };
       busca.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
+      if (campo) {
+        campo.onkeydown = busca.onkeydown;
+        campo.oninput = () => {
+          const i = opcoes.value, c = lista[i];
+          c.funcao = campo.value.trim() || funcoes[i];
+          opcoes.selectedOptions[0].textContent = descricao(c);
+          previa();
+        };
+        campo.onblur = () => { if (opcoes.value) campo.value = lista[opcoes.value].funcao; };
+      }
       opcoes.onchange = atualizar;
       busca.oninput();
       individual.onclick = () => fechar([lista[opcoes.value]]);
@@ -297,7 +319,7 @@ async function escolherModelo(comCertificados = false) {
       <p class="dica">Mostra os nomes escolhidos. Para decisões pendentes, indica o nome anterior com o ano de referência.</p>
       <button type="button" data-modelo="branco" class="btn">Em branco</button>
       <p class="dica">Deixa os nomes livres para preencher à mão. Os dois modelos têm espaço para observações.</p>
-      ${comCertificados ? '<button type="button" data-modelo="certificados" class="btn">Certificados dos dirigentes de 2026</button>' : ''}
+      ${comCertificados ? '<button type="button" data-modelo="certificados" class="btn">Certificados dos dirigentes de 2026</button><button type="button" data-modelo="certificados-departamentos" class="btn">Certificados dos departamentos de 2026</button>' : ''}
     </div>`,
     ok: null,
     aoAbrir: (d, fechar) => {
@@ -309,10 +331,10 @@ async function escolherModelo(comCertificados = false) {
 async function escolherImpressao(ano = store?.ano) {
   if (!ano) return;
   const modo = await escolherModelo(true);
-  if (modo === 'certificados') {
+  if (modo === 'certificados' || modo === 'certificados-departamentos') {
     // O mesmo diálogo será reutilizado. Aguarda o fechamento do menu anterior.
     await new Promise(resolve => $('#dialogo').addEventListener('close', resolve, { once: true }));
-    return certificados2026();
+    return certificados2026(modo === 'certificados-departamentos');
   }
   if (!modo) return;
   toast(AVISO_IMPRESSAO, { tempo: 5000 });
@@ -1351,7 +1373,8 @@ const ACOES = {
     store.acao({ tipo: 'upsert', tabela: 'congregacoes', linha: { id: uuid(), nome: limparNome(r.nome), area: limparNome(r.area) || null, ordem, ativa: true } });
   },
   'cong-reativar': t => store.acao({ tipo: 'update', tabela: 'congregacoes', id: t.dataset.id, patch: { ativa: true } }),
-  'certificados-2026': certificados2026,
+  'certificados-2026': () => certificados2026(),
+  'certificados-departamentos': () => certificados2026(true),
   'imprimir-final': () => escolherImpressao(),
   'baixar-dirigentes': () => baixarPlanilha('dirigentes'),
   'baixar-departamentos': () => baixarPlanilha('departamentos'),
@@ -1583,6 +1606,7 @@ function cartaoImprimir() {
         <button class="btn btn-primario" data-acao="pulpito">📖 Modo púlpito (ler no tablet)</button>
         <button class="btn btn-primario" data-acao="imprimir-final">Imprimir / Salvar PDF</button>
         <button class="btn" data-acao="certificados-2026">Certificados dos dirigentes de 2026</button>
+        <button class="btn" data-acao="certificados-departamentos">Certificados dos departamentos de 2026</button>
         <button class="btn" data-acao="baixar-dirigentes">⬇️ Arquivo dos dirigentes (Word)</button>
         <button class="btn" data-acao="baixar-departamentos">⬇️ Arquivo dos departamentos (Word)</button>
         <button class="btn" data-acao="baixar-templo">⬇️ Arquivo do Templo Central (Word)</button>

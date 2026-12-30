@@ -1,6 +1,6 @@
 // Monta o documento de leitura no púlpito e a folha em branco para a reunião.
 import { imprimirNoApp } from './nativo.js';
-import { listaFinal, dirigenteAnterior, nomeNoAno, sigla, congregacoesAtivas, anoAnterior, departamentosAtivos, lideresDe, nomeLider } from './logic.js';
+import { normalizar, listaFinal, dirigenteAnterior, nomeNoAno, sigla, congregacoesAtivas, anoAnterior, departamentosAtivos, lideresDe, nomeLider } from './logic.js';
 
 const LOGO_PADRAO = 'img/logo.png';
 
@@ -280,6 +280,65 @@ export function dirigentes2026(db) {
   return lista.congregacoes.filter(c => c.nome?.trim() && c.dirigente?.trim() && c.situacao !== 'vago');
 }
 
+
+// Em 2026 a diretoria foi cadastrada por cargo. Nos demais departamentos
+// os nomes históricos podem trazer a função depois do separador de nomeLider.
+export function liderancas2026(db) {
+  const ano = db.anos.find(a => Number(a.ano) === 2026);
+  if (!ano) return [];
+  const lista = ano.snapshot || listaFinal(db, ano.id);
+  return (lista.departamentos || []).flatMap(d => {
+    const nome = d.nome?.trim();
+    if (!nome) return [];
+    const conselho = /^conselho\b/i.test(nome);
+    const cargo = ['diretoria', 'administrativa'].includes(d.tipo) && !conselho;
+    const setor = cargo ? SECOES_DEPARTAMENTOS[d.tipo].titulo : nome;
+    const departamento = d.tipo === 'local' ? nome + ' — Templo Central' : setor;
+    return (d.lideres || []).flatMap(l => {
+      const [pessoa, ...partes] = String(l || '').split(' · ');
+      const dirigente = pessoa.trim();
+      if (!dirigente || /^(vag[oa]|pendente|a definir|[-–—]+)$/i.test(dirigente)) return [];
+      const funcao = partes.join(' · ').trim() || (cargo ? nome : conselho ? 'Membro do conselho' : 'Equipe de liderança');
+      return [{ dirigente, nome: departamento, funcao, setor: nome, tipo: d.tipo }];
+    });
+  });
+}
+
+const mensagensDeServico = [
+  [/vice-presidente/, 'Seu apoio à presidência fortaleceu a união entre as congregações do campo.'],
+  [/secretar/, 'Seu zelo pelos registros da igreja ajuda a preservar a história da nossa comunidade.'],
+  [/tesour|financeir/, 'Agradecemos o cuidado com que administrou os recursos confiados à igreja.'],
+  [/fiscal/, 'Seu trabalho na conferência das contas contribuiu para a transparência da igreja.'],
+  [/juridic/, 'Sua orientação ajudou a igreja a tomar decisões com prudência e responsabilidade.'],
+  [/oracao/, 'Sua dedicação à oração encorajou a igreja a interceder pelas famílias.'],
+  [/jovens|umadi/, 'Seu exemplo inspirou os jovens a viver a fé e a servir a Cristo.'],
+  [/adolescentes|unaadi/, 'Sua escuta e orientação ajudaram os adolescentes a caminhar com Cristo.'],
+  [/criancas|diadi/, 'Seu carinho ajudou as crianças a conhecer a Palavra e o amor de Jesus.'],
+  [/cemini/, 'Sua dedicação fortaleceu a comunhão e o trabalho da equipe do CEMINI.'],
+  [/cruzada|evangelist|missoes/, 'Sua cooperação ajudou a levar a mensagem do Evangelho a mais famílias.'],
+  [/escola biblica|ebd/, 'Seu empenho fez do estudo da Palavra um momento de aprendizado e comunhão.'],
+  [/discipulado|dndadi/, 'Seu cuidado ajudou novos discípulos a dar os primeiros passos na fé.'],
+  [/itadi/, 'Sua dedicação ao ITADI encorajou os irmãos a crescer no conhecimento da Palavra.'],
+  [/\bsom\b/, 'Seu cuidado com o som ajudou a igreja a ouvir a Palavra e a participar do louvor.'],
+  [/escola de musica/, 'Seu incentivo ajudou novos músicos a desenvolver seus dons para servir a Deus.'],
+  [/orquestra|coral|banda/, 'Sua dedicação à música ajudou a igreja a louvar a Deus em comunhão.'],
+  [/midia/, 'Seu trabalho ajudou a levar a mensagem dos cultos a quem estava longe.'],
+  [/assistencia social/, 'Seu cuidado com as famílias em necessidade expressou o amor de Cristo.'],
+  [/visita/, 'Sua presença nos lares levou uma palavra de esperança e consolo às famílias.'],
+  [/recepcao/, 'Seu acolhimento fez com que irmãos e visitantes se sentissem em casa.'],
+  [/porteiro/, 'Sua atenção às portas do templo ajudou a receber cada pessoa com cuidado.'],
+  [/ornamentacao/, 'Seu capricho na preparação do ambiente expressou reverência pela Santa Ceia.'],
+  [/santa ceia/, 'Seu serviço na organização da Santa Ceia ajudou a igreja a celebrar em comunhão.'],
+  [/radio/, 'Seu trabalho no rádio levou a Palavra de Deus aos lares de nossa região.'],
+  [/patrimonio/, 'Seu zelo pelo patrimônio ajudou a conservar os espaços onde a igreja se reúne.'],
+];
+
+function mensagemDepartamento(c) {
+  const setor = normalizar(c.setor);
+  return mensagensDeServico.find(([regra]) => regra.test(setor))?.[1]
+    || 'Seu serviço junto à equipe fortaleceu a comunhão entre os irmãos.';
+}
+
 const cantosCertificado = ['','translate(842 0) scale(-1 1)','translate(0 595) scale(1 -1)','translate(842 595) scale(-1 -1)']
   .map(transform => `<g transform="${transform}">
     <g fill="none" stroke="#b2cada" stroke-width=".34">${Array.from({ length: 38 }, (_, j) =>
@@ -288,30 +347,34 @@ const cantosCertificado = ['','translate(842 0) scale(-1 1)','translate(0 595) s
     <path fill="#94712f" d="M29.5 25.3l4.2 4.2-4.2 4.2-4.2-4.2z"/>
   </g>`).join('');
 
+const cantosVerdes = cantosCertificado.replaceAll('#b2cada', '#aecbbb');
+
 export function montarCertificados(registros, cfg) {
+  const departamentos = !!registros[0]?.setor;
+  const tinta = departamentos ? '#154d40' : '#183450';
   const fonte = 'Georgia, "Times New Roman", serif';
   const ctx = document.createElement('canvas').getContext('2d');
-  function texto(valor, y, tamanho, estilo = '', largura = 684, cor = '#183450') {
+  function texto(valor, y, tamanho, estilo = '', largura = 684, cor = tinta) {
     ctx.font = `${estilo} ${tamanho}px ${fonte}`;
     const escala = Math.min(1, largura / ctx.measureText(valor).width);
     return `<text x="421" y="${y}" fill="${cor}" font-size="${tamanho * escala}" font-weight="${estilo === 'bold' ? 'bold' : 'normal'}" font-style="${estilo === 'italic' ? 'italic' : 'normal'}">${esc(valor)}</text>`;
   }
   return registros.map(c => `<section class="certificado">
-    <svg viewBox="0 0 842 595" fill="#183450" text-anchor="middle" style="font-family:${fonte.replaceAll('"', "'")}">
-      <rect width="842" height="595" fill="#f5f9fc"/>
-      <rect x="26" y="26" width="790" height="543" fill="none" stroke="#183450"/>
+    <svg viewBox="0 0 842 595" fill="${tinta}" text-anchor="middle" style="font-family:${fonte.replaceAll('"', "'")}">
+      <rect width="842" height="595" fill="${departamentos ? '#f4f9f3' : '#f5f9fc'}"/>
+      <rect x="26" y="26" width="790" height="543" fill="none" stroke="${tinta}"/>
       <rect x="33" y="33" width="776" height="529" fill="none" stroke="#b39054" stroke-width=".58"/>
-      ${cantosCertificado}
+      ${departamentos ? cantosVerdes : cantosCertificado}
       <text x="421" y="153" font-size="21" font-weight="bold" letter-spacing="2.1">CERTIFICADO DE GRATIDÃO</text>
       <path d="M293 179h86 M463 179h86" stroke="#94712f" stroke-width=".6"/>
       <text x="421" y="185" font-size="17" letter-spacing="3" fill="#765322">2026</text>
       ${texto('Em homenagem a', 228, 15, 'italic')}
       ${texto(c.dirigente.trim(), 276, 41, 'bold', 654)}
-      ${texto('dirigente da', 307, 15, 'italic')}
-      ${texto('Congregação ' + c.nome.trim().replace(/^congregação\s+/i, ''), 345, 29, '', 660, '#765322')}
-      ${texto('Agradecemos a Deus por sua vida e pela maneira como conduziu a igreja.', 390, 14.5)}
-      ${texto('Seu cuidado em servir os irmãos fez desta congregação um lugar de acolhimento.', 413, 14.5)}
-      <path d="M295 497h252" stroke="#183450" stroke-width=".55"/>
+      ${texto(c.funcao || 'dirigente da', 307, departamentos ? 19 : 15, 'italic', 640)}
+      ${texto(departamentos ? c.nome : 'Congregação ' + c.nome.trim().replace(/^congregação\s+/i, ''), 345, 29, '', 660, '#765322')}
+      ${texto(departamentos ? 'Damos graças a Deus por sua vida e pela dedicação com que serviu em 2026.' : 'Agradecemos a Deus por sua vida e pela maneira como conduziu a igreja.', 390, 14.5)}
+      ${texto(departamentos ? mensagemDepartamento(c) : 'Seu cuidado em servir os irmãos fez desta congregação um lugar de acolhimento.', 413, 14.5)}
+      <path d="M295 497h252" stroke="${tinta}" stroke-width=".55"/>
       ${texto(cfg.pastor_presidente || 'Pr. Elienai Correa Ribeiro', 518, 14, 'bold', 400)}
       <text x="421" y="536" font-family="Calibri, sans-serif" font-size="12">Pastor Presidente</text>
     </svg>
