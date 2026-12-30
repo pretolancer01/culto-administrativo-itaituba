@@ -71,6 +71,58 @@ await teste('editor: senha errada é recusada, a certa entra', async () => {
   assert.equal(txt, '12', 'ano novo começa com tudo aguardando decisão');
 });
 
+await teste('certificados de 2026: busca, prévia, impressão individual e lote completo', async () => {
+  const abrir = async () => {
+    await pc.click('#btn-imprimir');
+    await pc.click('[data-modelo="certificados"]');
+    await pc.waitForSelector('.previa-certificado svg');
+  };
+  await abrir();
+  assert.equal(await pc.locator('.escolha-certificado option').count(), 11);
+  await pc.fill('.escolha-certificado input', 'inexistente');
+  assert.ok(await pc.isDisabled('[data-individual]'));
+  await pc.fill('.escolha-certificado input', 'canaa');
+  const previa = await pc.textContent('.previa-certificado');
+  assert.match(previa, /Elton Rocha/);
+  assert.match(previa, /Congregação Nova Canaã/);
+  assert.doesNotMatch(previa, /Congregação Congregação/);
+  assert.match(previa, /servir os irmãos/);
+  for (const [botao, total] of [['individual', 1], ['todos', 11]]) {
+    if (total > 1) {
+      await abrir();
+      await pc.fill('.escolha-certificado input', 'antonio');
+      assert.equal(await pc.locator('.escolha-certificado option').count(), 1);
+    }
+    await pc.click('[data-' + botao + ']');
+    await pc.waitForFunction(() => window.__impresso);
+    assert.equal(await pc.locator('#impressao .certificado').count(), total);
+    await pc.pdf({ path: SAIDA + 'certificado-' + botao + '.pdf', preferCSSPageSize: true });
+    await pc.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.__impresso = 0; });
+  }
+});
+
+
+await teste('lote de 54 certificados com nomes longos cabe nas molduras', async () => {
+  await pc.evaluate(async () => {
+    const { imprimir, montarCertificados } = await import('/js/print.js');
+    const registros = Array.from({ length: 54 }, (_, i) => ({
+      nome: 'Monte Sinai da Região do Alto Tapajós ' + (i + 1),
+      dirigente: 'Pb. João Antônio de Oliveira Souza e Silva ' + (i + 1),
+    }));
+    imprimir(montarCertificados(registros, { pastor_presidente: 'Pr. Elienai Correa Ribeiro' }));
+  });
+  await pc.waitForFunction(() => window.__impresso);
+  await pc.emulateMedia({ media: 'print' });
+  const cabe = await pc.locator('#impressao text').evaluateAll(linhas => linhas.every(el => {
+    const caixa = el.getBBox();
+    return caixa.x > 34 && caixa.x + caixa.width < 808;
+  }));
+  assert.ok(cabe);
+  await pc.pdf({ path: SAIDA + 'certificados-54.pdf', preferCSSPageSize: true });
+  await pc.emulateMedia({ media: 'screen' });
+  await pc.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.__impresso = 0; });
+});
+
 await pc.click('[data-aba=congregacoes]');
 await pc.waitForSelector('.cong');
 

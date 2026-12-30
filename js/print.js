@@ -271,3 +271,50 @@ export function imprimir(html) {
     else window.print();
   }, 50));
 }
+
+// A homenagem acompanha a lista histórica, mesmo com outro ano em edição.
+export function dirigentes2026(db) {
+  const ano = db.anos.find(a => Number(a.ano) === 2026);
+  if (!ano) return [];
+  const lista = ano.snapshot || listaFinal(db, ano.id);
+  return lista.congregacoes.filter(c => c.nome?.trim() && c.dirigente?.trim() && c.situacao !== 'vago');
+}
+
+const cantosCertificado = ['','translate(842 0) scale(-1 1)','translate(0 595) scale(1 -1)','translate(842 595) scale(-1 -1)']
+  .map(transform => `<g transform="${transform}">
+    <g fill="none" stroke="#b2cada" stroke-width=".34">${Array.from({ length: 38 }, (_, j) =>
+      `<path d="M0 ${245-j*3} C${120-j*2} ${122+j*2} ${68+j*4} ${60-j} ${285-j*3} 0"/>`).join('')}</g>
+    <rect x="23" y="23" width="13" height="13"/>
+    <path fill="#94712f" d="M29.5 25.3l4.2 4.2-4.2 4.2-4.2-4.2z"/>
+  </g>`).join('');
+
+export function montarCertificados(registros, cfg) {
+  const fonte = 'Georgia, "Times New Roman", serif';
+  const ctx = document.createElement('canvas').getContext('2d');
+  function texto(valor, y, tamanho, estilo = '', largura = 684, cor = '#183450') {
+    ctx.font = `${estilo} ${tamanho}px ${fonte}`;
+    const escala = Math.min(1, largura / ctx.measureText(valor).width);
+    return `<text x="421" y="${y}" fill="${cor}" font-size="${tamanho * escala}" font-weight="${estilo === 'bold' ? 'bold' : 'normal'}" font-style="${estilo === 'italic' ? 'italic' : 'normal'}">${esc(valor)}</text>`;
+  }
+  return registros.map(c => `<section class="certificado">
+    <svg viewBox="0 0 842 595" fill="#183450" text-anchor="middle" style="font-family:${fonte.replaceAll('"', "'")}">
+      <rect width="842" height="595" fill="#f5f9fc"/>
+      <rect x="26" y="26" width="790" height="543" fill="none" stroke="#183450"/>
+      <rect x="33" y="33" width="776" height="529" fill="none" stroke="#b39054" stroke-width=".58"/>
+      ${cantosCertificado}
+      <text x="421" y="153" font-size="21" font-weight="bold" letter-spacing="2.1">CERTIFICADO DE GRATIDÃO</text>
+      <path d="M293 179h86 M463 179h86" stroke="#94712f" stroke-width=".6"/>
+      <text x="421" y="185" font-size="17" letter-spacing="3" fill="#765322">2026</text>
+      ${texto('Em homenagem a', 228, 15, 'italic')}
+      ${texto(c.dirigente.trim(), 276, 41, 'bold', 654)}
+      ${texto('dirigente da', 307, 15, 'italic')}
+      ${texto('Congregação ' + c.nome.trim().replace(/^congregação\s+/i, ''), 345, 29, '', 660, '#765322')}
+      ${texto('Agradecemos a Deus por sua vida e pela maneira como conduziu a igreja.', 390, 14.5)}
+      ${texto('Seu cuidado em servir os irmãos fez desta congregação um lugar de acolhimento.', 413, 14.5)}
+      <path d="M295 497h252" stroke="#183450" stroke-width=".55"/>
+      ${texto(cfg.pastor_presidente || 'Pr. Elienai Correa Ribeiro', 518, 14, 'bold', 400)}
+      <text x="421" y="536" font-family="Calibri, sans-serif" font-size="12">Pastor Presidente</text>
+    </svg>
+    <img alt="Assembleia de Deus em Itaituba" src="${esc(cfg.logo || LOGO_PADRAO)}">
+  </section>`).join('');
+}

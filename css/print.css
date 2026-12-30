@@ -97,3 +97,15 @@
 .folha-departamentos .titulo-area h1 { font-size: 24pt; }
 .folha-departamentos .blocos { grid-auto-rows: minmax(0, 1fr); }
 .folha-departamentos .linha span { line-height: 1.45; }
+
+.escolha-certificado { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.escolha-certificado :is(input,select) { width: 100%; }
+.certificado { position: relative; width: 100%; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.certificado svg { display: block; width: 100%; height: auto; }
+.certificado img { position: absolute; width: 17.815%; left: 41.0925%; top: 10.28%; height: auto; }
+@page homenagem { size: A4 landscape; margin: 0; }
+@media print {
+  #impressao:has(.certificado) { page: homenagem; }
+  .certificado { page: homenagem; break-inside: avoid; }
+  .certificado + .certificado { break-before: page; }
+}
