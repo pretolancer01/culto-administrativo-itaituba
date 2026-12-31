@@ -434,7 +434,7 @@ export function montarOrganograma2027(db) {
   texto(726, 50, '2027', 29, verde, false, 86, 'Georgia, serif');
   caixa(276, 68, 290, 34, verde);
   itens.push('<text x="421" y="90" text-anchor="middle" fill="white" font-size="17" font-weight="700">Assembleia Geral</text>');
-  linha('M421 102V112 M221 122V112H621V122 M221 361V379 M221 370H621V379 M30 551H812');
+  linha('M421 102V112 M221 122V112H621V122 M221 361V379 M221 370H621V379 M30 553H812');
   painel(30, 122, 382, 239, 'Diretoria Geral', '8 cargos na composição proposta para 2027');
   const diretoria = ['Pastor Presidente', '1º Vice-Presidente', '2º Vice-Presidente', '3º Vice-Presidente',
     '1º Secretário', '2º Secretário', '1º Tesoureiro', '2º Tesoureiro'];
@@ -445,12 +445,15 @@ export function montarOrganograma2027(db) {
   texto(443, 321, 'Funções designadas entre os eleitos, sem vagas adicionais', 10, cinza, false, 355);
   campo(443, 345, 172, 56, 'Presidente', juntar(fiscais.filter(p => /^president[ea]\b/.test(p.funcao))));
   campo(630, 345, 169, 42, 'Relator', juntar(fiscais.filter(p => /^relatora?\b/.test(p.funcao))));
-  painel(30, 379, 431, 156, 'Demais órgãos de apoio à Diretoria', 'Responsáveis  •  art. 47, incisos II a V', '#fcf3e3');
+  painel(30, 379, 431, 133, 'Demais órgãos de apoio à Diretoria', 'Responsáveis  •  art. 47, incisos II a V', '#fcf3e3');
   ['Comissão de Conselho e Doutrina', 'Departamento de Patrimônio', 'Departamento Pessoal', 'Departamento de Obras']
-    .forEach((cargo, i) => campo(43, 439+i*27, 405, 172, cargo, nomes('geral', cargo)));
-  painel(478, 379, 334, 156, 'Equipe administrativa', 'Apoio operacional  •  2027', '#f0f3f6');
+    .forEach((cargo, i) => campo(43, 435+i*22, 405, 172, cargo, nomes('geral', cargo)));
+  painel(478, 379, 334, 133, 'Equipe administrativa', 'Apoio operacional  •  2027', '#f0f3f6');
   ['Secretaria', 'Financeiro', 'Apoio', 'Serviços gerais'].forEach((cargo, i) =>
-    campo(491, 439+i*27, 308, 82, cargo, nomes('administrativa', cargo)));
+    campo(491, 435+i*22, 308, 82, cargo, nomes('administrativa', cargo)));
+  // O Conselho Jurídico tem espaço próprio, fora dos órgãos enumerados no art. 47.
+  caixa(30, 519, 782, 29, '#edf5f1');
+  campo(43, 540, 756, 119, 'Conselho Jurídico', nomes('geral', 'Conselho Jurídico'));
   texto(30, 569, 'Proposta de organização para 2027. O art. 25 do Estatuto de 2009 lista um vice-presidente. O art. 29 usa o plural sem fixar o número de vagas.', 10.5, cinza, false, 782);
   return `<section class="organograma"><svg viewBox="0 0 842 595" font-family="${fonte}" aria-label="Organograma de 2027">${itens.join('')}</svg></section>`;
 }

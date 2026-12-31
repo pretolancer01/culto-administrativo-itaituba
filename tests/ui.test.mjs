@@ -86,6 +86,7 @@ await teste('organograma 2027: cadastro por cargo, vacâncias, funções do Cons
           ['diretoria', 'Conselho Fiscal — 2º Efetivo', ['Ana', 'Presidente']],
           ['diretoria', 'Conselho Fiscal — 1º Suplente', ['Rui', 'Relator']],
           ['administrativa', 'Financeiro', ['Maria dos Santos Souza Silva de Oliveira e Almeida']],
+          ['geral', 'Conselho Jurídico', ['Júlia'], ['Paulo'], ['Luís']],
           ['geral', 'Departamento de Patrimônio', ['A & B'], ['C'], ['D']],
         ];
         db.departamentos = []; db.lideres = [];
@@ -109,6 +110,7 @@ await teste('organograma 2027: cadastro por cargo, vacâncias, funções do Cons
     await p.waitForFunction(() => window.impresso);
     const linhas = await p.locator('#impressao .organograma text').allTextContents();
     assert.ok(linhas.includes('Pr. João Silva') && linhas.includes('A & B, C e D'));
+    assert.ok(linhas.includes('Conselho Jurídico') && linhas.includes('Júlia, Paulo e Luís'));
     assert.equal(linhas.filter(t => t === 'Ana').length, 2);
     assert.equal(linhas.filter(t => t === 'Rui').length, 2);
     assert.doesNotMatch(linhas.join(' '), /Somente 2026|A definir|Fulano de Tal/);
