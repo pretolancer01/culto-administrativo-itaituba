@@ -1,6 +1,6 @@
 // Monta o documento de leitura no púlpito e a folha em branco para a reunião.
 import { imprimirNoApp } from './nativo.js';
-import { normalizar, listaFinal, dirigenteAnterior, nomeNoAno, sigla, congregacoesAtivas, anoAnterior, departamentosAtivos, lideresDe, nomeLider } from './logic.js';
+import { normalizar, listaFinal, dirigenteAnterior, nomeNoAno, sigla, congregacoesAtivas, anoAnterior, departamentosAtivos, grupoDepartamento, lideresDe, nomeLider } from './logic.js';
 
 const LOGO_PADRAO = 'img/logo.png';
 
@@ -506,6 +506,7 @@ export function montarDepartamentosPaisagem(db, ano) {
   const igreja = cfg.nome_igreja || 'Assembleia de Deus em Itaituba';
   const secoes = [
     ['diretoria', 'Diretoria Geral'],
+    ['apoio-estatuto', 'Órgãos de Apoio do Estatuto'],
     ['administrativa', 'Equipe Administrativa'],
     ['geral', 'Departamentos Gerais'],
     ['local', 'Templo Central'],
@@ -522,7 +523,7 @@ export function montarDepartamentosPaisagem(db, ano) {
     </div>`;
   }
   const paginas = secoes.map(([tipo, titulo]) => {
-    const setores = departamentos.filter(d => d.tipo === tipo);
+    const setores = departamentos.filter(d => grupoDepartamento(d) === tipo);
     if (!setores.length) return '';
     const linhas = [];
     for (let i = 0; i < setores.length; i += 2) {

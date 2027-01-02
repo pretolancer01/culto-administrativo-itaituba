@@ -6,7 +6,7 @@ import { montarDepartamentosPaisagem, montarOrganograma2027, liderancas2026, dir
 import { nativo, infoApp, corpoInstalar, instalarNoNavegador, procurarAtualizacao, baixarAtualizacao, salvarNoApp, LINK } from './nativo.js';
 import {
   SITUACOES, CARGOS, sigla, nomeComCargo, nomeLider, normalizar, limparNome, uuid, porId, congregacoesAtivas,
-  departamentosAtivos, anosOrdenados, anoAnterior, alocacao, alocacaoDaPessoa, lideresDe, sugestoes, resumo,
+  departamentosAtivos, grupoDepartamento, anosOrdenados, anoAnterior, alocacao, alocacaoDaPessoa, lideresDe, sugestoes, resumo,
   lerListaTexto, obreiros, situacaoObreiro, dirigenteAnterior, pessoaPorNome,
   proximoCargo, promocoesDoAno, promocaoDe, nomeNoAno, descreverCargo, listaFinal,
 } from './logic.js';
@@ -586,8 +586,8 @@ function telaResumo() {
 function resumoDepartamentos(db, ano) {
   const lista = ano.status === 'fechado' && ano.snapshot
     ? ano.snapshot.departamentos || [] : listaFinal(db, ano.id).departamentos;
-  const grupos = TIPOS_DEP.map(([tipo, titulo]) => ({
-    titulo, setores: lista.filter(d => d.tipo === tipo),
+  const grupos = SECOES_DEP.map(([tipo, titulo]) => ({
+    titulo, setores: lista.filter(d => grupoDepartamento(d) === tipo),
   })).filter(g => g.setores.length);
   if (!grupos.length) return '';
   const preenchido = d => (d.lideres || []).some(nome => String(nome || '').trim());
@@ -1140,6 +1140,8 @@ conteudo.addEventListener('submit', e => {
 
 // ======================================================== DEPARTAMENTOS
 const TIPOS_DEP = [['diretoria', 'Diretoria Geral'], ['administrativa', 'Área Administrativa'], ['geral', 'Departamentos Gerais'], ['local', 'Templo Central']];
+const APOIO_ESTATUTO = ['apoio-estatuto', 'Órgãos de Apoio do Estatuto'];
+const SECOES_DEP = [TIPOS_DEP[0], APOIO_ESTATUTO, ...TIPOS_DEP.slice(1)];
 function campoLider(departamento, lider = null) {
   const foco = lider ? 'lider-' + lider.id : 'novo-' + departamento.id;
   const etiqueta = (lider ? 'Líder de ' : 'Novo líder de ') + departamento.nome;
@@ -1163,8 +1165,8 @@ function telaDepartamentos() {
     const historico = ano.snapshot.departamentos;
     return `<h2 class="titulo">Departamentos de ${h(ano.ano)}</h2>
       ${historico.length ? BOTAO_PULPITO_DEPARTAMENTOS + BOTAO_DEPARTAMENTOS_PAISAGEM : ''}
-      <div class="colunas colunas-3">${TIPOS_DEP.map(([tipo, titulo]) => {
-        const grupo = historico.filter(d => d.tipo === tipo);
+      <div class="colunas colunas-3">${SECOES_DEP.map(([tipo, titulo]) => {
+        const grupo = historico.filter(d => grupoDepartamento(d) === tipo);
         return grupo.length ? `<div><h3 class="subtitulo">${h(titulo)}</h3>
           ${grupo.map(d => `<div class="dep"><div class="dep-cab"><span class="dep-nome">${h(d.nome)}</span></div>
             ${(d.lideres || []).map(nome => `<div class="dep-leitura">${h(nome)}</div>`).join('') || '<div class="dep-leitura vazio">—</div>'}
@@ -1173,7 +1175,8 @@ function telaDepartamentos() {
   }
   const trava = bloqueado();
   const bloco = (tipo, titulo) => {
-    const deps = departamentosAtivos(db, tipo);
+    const deps = ui.editarDeps ? departamentosAtivos(db, tipo)
+      : departamentosAtivos(db).filter(d => grupoDepartamento(d) === tipo);
     if (!deps.length && !ui.editarDeps) return '';
     const cartao = (d, i) => {
       const ls = lideresDe(db, ano.id, d.id);
@@ -1226,7 +1229,7 @@ function telaDepartamentos() {
   ${!trava && ui.editarDeps ? '<p class="dica">Toque em “Concluir edição” para voltar à lista de lideranças.</p>' : ''}
   ${!trava && !ui.editarDeps ? '<p class="dica">Toque em “Adicionar líder”, busque o nome e selecione o obreiro na lista. Use “Salvar” para confirmar um nome digitado.</p>' : ''}
   <div class="colunas colunas-3">
-    ${TIPOS_DEP.map(([t, titulo]) => `<div>${bloco(t, titulo)}${t === 'diretoria' && !trava ? '<button class="btn btn-peq" data-acao="vice-adicionar" style="margin-top:.4rem">＋ Vice-presidente</button>' : ''}</div>`).join('')}
+    ${TIPOS_DEP.map(([t, titulo]) => `<div>${bloco(t, titulo)}${t === 'diretoria' && !ui.editarDeps ? bloco(...APOIO_ESTATUTO) : ''}${t === 'diretoria' && !trava ? '<button class="btn btn-peq" data-acao="vice-adicionar" style="margin-top:.4rem">＋ Vice-presidente</button>' : ''}</div>`).join('')}
   </div>`;
 }
 
@@ -2060,9 +2063,9 @@ function itensPulpito(somenteDepartamentos = false) {
   const lista = ano.status === 'fechado' && ano.snapshot ? ano.snapshot : listaFinal(store.db, ano.id);
   const itens = somenteDepartamentos ? [] : [{ secao: '', titulo: store.db.configuracoes?.titulo_documento || 'Culto Administrativo', nomes: [dataPorExtenso(lista.data_culto) || String(ano.ano)], capa: true }];
   const deps = (tipo, secao) => lista.departamentos
-    .filter(d => d.tipo === tipo && normalizar(d.nome) !== 'coral kadosh')
+    .filter(d => grupoDepartamento(d) === tipo && normalizar(d.nome) !== 'coral kadosh')
     .forEach(d => {
-      const departamento = tipo === 'geral' || tipo === 'local';
+      const departamento = ['geral', 'local', 'apoio-estatuto'].includes(tipo);
       const nomes = d.lideres.filter(nome => String(nome || '').trim());
       const temFuncao = nome => nome.includes(' · ');
       const todosSemFuncao = departamento && nomes.length > 0 && nomes.every(nome => !temFuncao(nome));
@@ -2075,6 +2078,7 @@ function itensPulpito(somenteDepartamentos = false) {
       });
     });
   deps('diretoria', 'Diretoria Geral');
+  deps(...APOIO_ESTATUTO);
   deps('administrativa', 'Área Administrativa');
   if (!somenteDepartamentos) lista.congregacoes.forEach((c, i) => itens.push({ secao: 'Dirigentes das Congregações' + (c.area ? ' · ' + c.area : ''), titulo: `${i + 1}. ${c.nome}`, nomes: [c.dirigente || '—'], observacao: c.observacao_pulpito }));
   deps('geral', 'Departamentos Gerais');

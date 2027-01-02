@@ -47,6 +47,18 @@ export const porId = (lista, id) => lista.find(x => x.id === id);
 export const congregacoesAtivas = db =>
   db.congregacoes.filter(c => c.ativa !== false)
     .sort((a, b) => (a.ordem - b.ordem) || a.nome.localeCompare(b.nome, 'pt-BR'));
+const ORGAOS_APOIO_ESTATUTO = new Set([
+  'comissao de conselho e doutrina',
+  'departamento de patrimonio',
+  'departamento pessoal',
+  'departamento de obras',
+]);
+
+export function grupoDepartamento(departamento) {
+  return departamento.tipo === 'geral' && ORGAOS_APOIO_ESTATUTO.has(normalizar(departamento.nome))
+    ? 'apoio-estatuto' : departamento.tipo;
+}
+
 export const departamentosAtivos = (db, tipo) =>
   db.departamentos.filter(d => d.ativo !== false && (!tipo || d.tipo === tipo))
     .sort((a, b) => (a.ordem - b.ordem) || a.nome.localeCompare(b.nome, 'pt-BR'));
