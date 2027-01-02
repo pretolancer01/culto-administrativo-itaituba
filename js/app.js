@@ -2048,12 +2048,21 @@ function itensPulpito(somenteDepartamentos = false) {
   const ano = store.ano;
   const lista = ano.status === 'fechado' && ano.snapshot ? ano.snapshot : listaFinal(store.db, ano.id);
   const itens = somenteDepartamentos ? [] : [{ secao: '', titulo: store.db.configuracoes?.titulo_documento || 'Culto Administrativo', nomes: [dataPorExtenso(lista.data_culto) || String(ano.ano)], capa: true }];
-  const deps = (tipo, secao) => lista.departamentos.filter(d => d.tipo === tipo && normalizar(d.nome) !== 'coral kadosh')
-    .forEach(d => itens.push({
-      secao, titulo: d.nome, nomes: d.lideres.length ? d.lideres : [d.pendente ? 'a definir' : '—'],
-      observacao: d.observacao,
-      rotuloNomes: normalizar(d.nome) === 'orquestra sinfonia celeste' && d.lideres.length ? 'Liderança' : '',
-    }));
+  const deps = (tipo, secao) => lista.departamentos
+    .filter(d => d.tipo === tipo && normalizar(d.nome) !== 'coral kadosh')
+    .forEach(d => {
+      const departamento = tipo === 'geral' || tipo === 'local';
+      const nomes = d.lideres.filter(nome => String(nome || '').trim());
+      const temFuncao = nome => nome.includes(' · ');
+      const todosSemFuncao = departamento && nomes.length > 0 && nomes.every(nome => !temFuncao(nome));
+      itens.push({
+        secao, titulo: d.nome, observacao: d.observacao,
+        rotuloNomes: todosSemFuncao ? 'Liderança' : '',
+        nomes: nomes.length
+          ? nomes.map(nome => departamento && !todosSemFuncao && !temFuncao(nome) ? nome + ' · Liderança' : nome)
+          : [d.pendente ? 'a definir' : '—'],
+      });
+    });
   deps('diretoria', 'Diretoria Geral');
   deps('administrativa', 'Área Administrativa');
   if (!somenteDepartamentos) lista.congregacoes.forEach((c, i) => itens.push({ secao: 'Dirigentes das Congregações' + (c.area ? ' · ' + c.area : ''), titulo: `${i + 1}. ${c.nome}`, nomes: [c.dirigente || '—'], observacao: c.observacao_pulpito }));
