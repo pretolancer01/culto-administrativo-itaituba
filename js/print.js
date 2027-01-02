@@ -484,7 +484,6 @@ export function montarOrganograma2027(db) {
     ['2º Apoio Financeiro à Tesouraria'],
     ['3º Apoio Financeiro à Tesouraria'],
     ['4º Apoio Financeiro à Tesouraria'],
-    ['Apoio'],
     ['Serviços gerais'],
   ].map(([cargo, rotulo = cargo]) => [rotulo, nomes('administrativa', cargo)]);
   if (cemini.length) linhas.push(['CEMINI', cemini[0].nome]);
