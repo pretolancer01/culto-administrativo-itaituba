@@ -500,6 +500,7 @@ export function listaFinal(db, anoId) {
     }),
     departamentos: departamentosAtivos(db).map(d => ({
       nome: [porId(db.departamentos, d.departamento_pai_id)?.nome, d.nome].filter(Boolean).join(' — '), tipo: d.tipo, ordem: d.ordem, pendente: !!d.pendente,
+      observacao: d.observacao || null,
       lideres: lideresDe(db, anoId, d.id).map(l => nomeLider(db, l)),
     })),
     promocoes: promocoesDoAno(db, anoId).map(pr => {

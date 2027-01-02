@@ -2049,7 +2049,10 @@ function itensPulpito(somenteDepartamentos = false) {
   const lista = ano.status === 'fechado' && ano.snapshot ? ano.snapshot : listaFinal(store.db, ano.id);
   const itens = somenteDepartamentos ? [] : [{ secao: '', titulo: store.db.configuracoes?.titulo_documento || 'Culto Administrativo', nomes: [dataPorExtenso(lista.data_culto) || String(ano.ano)], capa: true }];
   const deps = (tipo, secao) => lista.departamentos.filter(d => d.tipo === tipo)
-    .forEach(d => itens.push({ secao, titulo: d.nome, nomes: d.lideres.length ? d.lideres : [d.pendente ? 'a definir' : '—'] }));
+    .forEach(d => itens.push({
+      secao, titulo: d.nome, nomes: d.lideres.length ? d.lideres : [d.pendente ? 'a definir' : '—'],
+      observacao: d.observacao,
+    }));
   deps('diretoria', 'Diretoria Geral');
   deps('administrativa', 'Área Administrativa');
   if (!somenteDepartamentos) lista.congregacoes.forEach((c, i) => itens.push({ secao: 'Dirigentes das Congregações' + (c.area ? ' · ' + c.area : ''), titulo: `${i + 1}. ${c.nome}`, nomes: [c.dirigente || '—'], observacao: c.observacao_pulpito }));
@@ -2072,7 +2075,7 @@ function desenharPulpito() {
     <div class="pulpito-corpo ${it.capa ? 'capa' : ''} ${it.nomes.length > 4 ? 'muitos' : it.nomes.length > 2 ? 'varios' : ''}">
       <div class="pulpito-titulo">${h(it.titulo)}</div>
       ${it.nomes.map(n => `<div class="pulpito-nome">${h(n)}</div>`).join('')}
-      ${it.observacao ? `<div class="pulpito-observacao">${h(it.observacao)}</div>` : ''}
+      ${it.observacao?.trim() ? `<div class="pulpito-observacao">${h(it.observacao.trim())}</div>` : ''}
     </div>
     <div class="pulpito-nav">
       <button data-pulpito="-1" ${i === 0 ? 'disabled' : ''}>◀ Anterior</button>
