@@ -147,7 +147,7 @@
 .setor-paisagem { background: #edf5f1; border: 1px solid #d3e2db; border-radius: 2mm; padding: 2.5mm 3mm; overflow-wrap: anywhere; }
 .secao-administrativa .setor-paisagem { background: #f0f3f6; }
 .secao-geral .setor-paisagem { background: #fcf3e3; border-color: #eee1c9; }
-.diretoria-em-colunas .setor-paisagem + .setor-paisagem { margin-top: 2.5mm; }
+.fichas-em-colunas .setor-paisagem + .setor-paisagem { margin-top: 2.5mm; }
 .setor-paisagem h3 { margin: 0 0 1.2mm; color: #14443f; font-size: 13pt; }
 .setor-paisagem h3 small { display: inline-block; padding-left: 2mm; color: #855719; font-size: 9pt; }
 .setor-paisagem ul { list-style: none; padding: 0; margin: 0; }

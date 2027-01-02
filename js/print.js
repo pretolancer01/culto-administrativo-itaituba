@@ -497,16 +497,51 @@ export function montarOrganograma2027(db) {
   return `<section class="organograma"><svg viewBox="0 0 842 595" font-family="${fonte}" aria-label="Organograma de 2027">${itens.join('')}</svg></section>`;
 }
 
+function agruparSequencias(setores) {
+  const grupos = [];
+  const porCargo = new Map();
+  for (const setor of setores) {
+    const ordinal = /\b(\d+)\s*[ºª°]/u.exec(setor.nome);
+    if (!ordinal) {
+      grupos.push([{ setor, numero: 0 }]);
+      continue;
+    }
+    const cargo = normalizar(setor.nome.replace(ordinal[0], ''));
+    if (!porCargo.has(cargo)) {
+      const grupo = [];
+      porCargo.set(cargo, grupo);
+      grupos.push(grupo);
+    }
+    porCargo.get(cargo).push({ setor, numero: Number(ordinal[1]) });
+  }
+  return grupos.map(grupo => grupo.sort((a, b) => a.numero - b.numero).map(({ setor }) => setor));
+}
+
+function dividirColunas(grupos, total) {
+  if (grupos.length < 2) return [grupos.flat(), []];
+  let corte = 1;
+  let acumulado = 0;
+  let distancia = Infinity;
+  for (let i = 0; i < grupos.length - 1; i++) {
+    acumulado += grupos[i].length;
+    const diferenca = Math.abs(acumulado - total / 2);
+    if (diferenca <= distancia) {
+      distancia = diferenca;
+      corte = i + 1;
+    }
+  }
+  return [grupos.slice(0, corte).flat(), grupos.slice(corte).flat()];
+}
+
 function montarFichasPaisagem(cfg, ano, secoes, ficha) {
   const igreja = cfg.nome_igreja || 'Assembleia de Deus em Itaituba';
   const paginas = secoes.map(({ tipo, titulo, itens: setores }) => {
     if (!setores.length) return '';
     const linhas = [];
-    if (tipo === 'diretoria') {
-      const meio = Math.ceil(setores.length / 2);
-      const esquerda = setores.slice(0, meio).map(ficha).join('');
-      const direita = setores.slice(meio).map(ficha).join('');
-      linhas.push(`<tr class="diretoria-em-colunas"><td>${esquerda}</td><td>${direita}</td></tr>`);
+    const grupos = tipo === 'congregacoes' ? setores.map(c => [c]) : agruparSequencias(setores);
+    if (tipo === 'congregacoes' || tipo === 'diretoria' || grupos.some(grupo => grupo.length > 1)) {
+      const [esquerda, direita] = dividirColunas(grupos, setores.length);
+      linhas.push(`<tr class="fichas-em-colunas"><td>${esquerda.map(ficha).join('')}</td><td>${direita.map(ficha).join('')}</td></tr>`);
     } else {
       for (let i = 0; i < setores.length; i += 2) {
         linhas.push(`<tr><td>${ficha(setores[i])}</td><td>${setores[i + 1] ? ficha(setores[i + 1]) : ''}</td></tr>`);
