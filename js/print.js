@@ -506,7 +506,9 @@ export function montarDepartamentosPaisagem(db, ano, { omitirCoral = false } = {
   const igreja = cfg.nome_igreja || 'Assembleia de Deus em Itaituba';
   const secoes = [
     ['diretoria', 'Diretoria Geral'],
-    ['apoio-estatuto', 'Órgãos de Apoio do Estatuto'],
+    ['conselho-fiscal', 'Conselho Fiscal'],
+    ['apoio-estatuto', 'Demais Órgãos de Apoio à Diretoria'],
+    ['conselho-juridico', 'Conselho Jurídico'],
     ['administrativa', 'Equipe Administrativa'],
     ['geral', 'Departamentos Gerais'],
     ['local', 'Templo Central'],

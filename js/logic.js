@@ -55,8 +55,15 @@ const ORGAOS_APOIO_ESTATUTO = new Set([
 ]);
 
 export function grupoDepartamento(departamento) {
-  return departamento.tipo === 'geral' && ORGAOS_APOIO_ESTATUTO.has(normalizar(departamento.nome))
-    ? 'apoio-estatuto' : departamento.tipo;
+  const nome = normalizar(departamento.nome);
+  if (departamento.tipo === 'diretoria' && (nome === 'conselho fiscal' || nome.startsWith('conselho fiscal '))) {
+    return 'conselho-fiscal';
+  }
+  if (departamento.tipo === 'geral') {
+    if (ORGAOS_APOIO_ESTATUTO.has(nome)) return 'apoio-estatuto';
+    if (nome === 'conselho juridico') return 'conselho-juridico';
+  }
+  return departamento.tipo;
 }
 
 export const departamentosAtivos = (db, tipo) =>

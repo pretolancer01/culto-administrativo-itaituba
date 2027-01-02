@@ -83,7 +83,7 @@ await teste('modo púlpito dos departamentos percorre apenas as equipes do ano',
     await proximo.click();
   }
   assert.ok(await proximo.isDisabled());
-  assert.deepEqual([...secoes], ['Diretoria Geral', 'Área Administrativa', 'Departamentos Gerais', 'Templo Central — Departamentos Locais']);
+  assert.deepEqual([...secoes], ['Diretoria Geral', 'Conselho Fiscal', 'Área Administrativa', 'Departamentos Gerais', 'Templo Central — Departamentos Locais']);
   await pc.keyboard.press('Escape');
   assert.ok(await pc.locator('#pulpito').isHidden());
 });

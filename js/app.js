@@ -1140,8 +1140,12 @@ conteudo.addEventListener('submit', e => {
 
 // ======================================================== DEPARTAMENTOS
 const TIPOS_DEP = [['diretoria', 'Diretoria Geral'], ['administrativa', 'Área Administrativa'], ['geral', 'Departamentos Gerais'], ['local', 'Templo Central']];
-const APOIO_ESTATUTO = ['apoio-estatuto', 'Órgãos de Apoio do Estatuto'];
-const SECOES_DEP = [TIPOS_DEP[0], APOIO_ESTATUTO, ...TIPOS_DEP.slice(1)];
+const SECOES_APOS_DIRETORIA = [
+  ['conselho-fiscal', 'Conselho Fiscal'],
+  ['apoio-estatuto', 'Demais Órgãos de Apoio à Diretoria'],
+  ['conselho-juridico', 'Conselho Jurídico'],
+];
+const SECOES_DEP = [TIPOS_DEP[0], ...SECOES_APOS_DIRETORIA, ...TIPOS_DEP.slice(1)];
 function campoLider(departamento, lider = null) {
   const foco = lider ? 'lider-' + lider.id : 'novo-' + departamento.id;
   const etiqueta = (lider ? 'Líder de ' : 'Novo líder de ') + departamento.nome;
@@ -1230,7 +1234,7 @@ function telaDepartamentos() {
   ${!trava && ui.editarDeps ? '<p class="dica">Toque em “Concluir edição” para voltar à lista de lideranças.</p>' : ''}
   ${!trava && !ui.editarDeps ? '<p class="dica">Toque em “Adicionar líder”, busque o nome e selecione o obreiro na lista. Use “Salvar” para confirmar um nome digitado.</p>' : ''}
   <div class="colunas colunas-3">
-    ${TIPOS_DEP.map(([t, titulo]) => `<div>${bloco(t, titulo)}${t === 'diretoria' && !ui.editarDeps ? bloco(...APOIO_ESTATUTO) : ''}${t === 'diretoria' && !trava ? '<button class="btn btn-peq" data-acao="vice-adicionar" style="margin-top:.4rem">＋ Vice-presidente</button>' : ''}</div>`).join('')}
+    ${TIPOS_DEP.map(([t, titulo]) => `<div>${bloco(t, titulo)}${t === 'diretoria' && !ui.editarDeps ? SECOES_APOS_DIRETORIA.map(([tipo, titulo]) => bloco(tipo, titulo)).join('') : ''}${t === 'diretoria' && !trava ? '<button class="btn btn-peq" data-acao="vice-adicionar" style="margin-top:.4rem">＋ Vice-presidente</button>' : ''}</div>`).join('')}
   </div>`;
 }
 
@@ -2089,7 +2093,7 @@ function itensPulpito(somenteDepartamentos = false) {
       });
     });
   deps('diretoria', 'Diretoria Geral');
-  deps(...APOIO_ESTATUTO);
+  SECOES_APOS_DIRETORIA.forEach(([tipo, titulo]) => deps(tipo, titulo));
   deps('administrativa', 'Área Administrativa');
   if (!somenteDepartamentos) lista.congregacoes.forEach((c, i) => itens.push({ secao: 'Dirigentes das Congregações' + (c.area ? ' · ' + c.area : ''), titulo: `${i + 1}. ${c.nome}`, nomes: [c.dirigente || '—'], observacao: c.observacao_pulpito }));
   deps('geral', 'Departamentos Gerais');
