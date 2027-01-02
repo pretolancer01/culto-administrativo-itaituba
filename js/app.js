@@ -988,7 +988,9 @@ function telaObreiros() {
   if (!ano) return '';
   const irma = p => Boolean(p.irma) === ui.obIrmas;
   const pessoas = db.pessoas.filter(irma);
-  const lista = obreiros({ ...db, pessoas }, ano.id, { busca: ui.obBusca, cargo: ui.obCargo, situacao: ui.obSituacao });
+  const cadastro = { ...db, pessoas };
+  const lista = obreiros(cadastro, ano.id, { busca: ui.obBusca, cargo: ui.obCargo, situacao: ui.obSituacao });
+  const disponiveis = ui.obIrmas ? 0 : obreiros(cadastro, ano.id, { situacao: 'disponivel' }).length;
   const total = pessoas.filter(p => p.ativo !== false).length;
   const porCargo = new Map();
   for (const p of pessoas.filter(p => p.ativo !== false)) porCargo.set(p.cargo || '', (porCargo.get(p.cargo || '') || 0) + 1);
@@ -1016,7 +1018,7 @@ function telaObreiros() {
   };
   return `
   <div class="grupo-btn" aria-label="Cadastros"><button class="btn ${!ui.obIrmas ? 'btn-primario' : ''}" data-acao="lista-pessoas" data-irmas="false">Obreiros</button><button class="btn ${ui.obIrmas ? 'btn-primario' : ''}" data-acao="lista-pessoas" data-irmas="true">Dados das irmãs</button></div>
-  <h2 class="titulo">${ui.obIrmas ? 'Dados das irmãs' : 'Obreiros'} <small class="dica">${total} no banco</small></h2>
+  <h2 class="titulo">${ui.obIrmas ? 'Dados das irmãs' : 'Obreiros'} <small class="dica">${total} no banco${ui.obIrmas ? '' : ' · ' + disponiveis + (disponiveis === 1 ? ' disponível' : ' disponíveis')}</small></h2>
   <div class="filtros">
     <input type="search" id="busca-obreiro" data-foco="busca-obreiro" placeholder="Buscar pelo nome…" value="${h(ui.obBusca)}">
     <select id="filtro-situacao" aria-label="Situação no ano" style="flex:0 1 230px">
