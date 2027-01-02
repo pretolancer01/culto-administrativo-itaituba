@@ -450,9 +450,30 @@ export function montarOrganograma2027(db) {
   texto(440, 290, 'Funções designadas entre os eleitos, sem vagas adicionais', 11.5, cinza, false, 376);
   campo(440, 315, 185, 61, 'Presidente', juntar(fiscais.filter(p => /^president[ea]\b/.test(p.funcao))));
   campo(636, 315, 180, 44, 'Relator', juntar(fiscais.filter(p => /^relatora?\b/.test(p.funcao))));
-  painel(14, 352, 400, 165, 'Demais órgãos de apoio à Diretoria', 'Responsáveis  •  art. 47, incisos II a V', '#fcf3e3');
-  ['Comissão de Conselho e Doutrina', 'Departamento de Patrimônio', 'Departamento Pessoal', 'Departamento de Obras']
-    .forEach((cargo, i) => campo(26, 416+i*28, 376, 178, cargo, nomes('geral', cargo)));
+  painel(14, 352, 400, 165, 'Demais órgãos de apoio à Diretoria', '', '#fcf3e3');
+  texto(27, 386, 'Responsáveis  •  art. 47, incisos II a V', 10.5, cinza);
+  const comissao = cargos.get('geral/comissao de conselho e doutrina') || [];
+  texto(26, 399, 'Comissão de Conselho e Doutrina', 12.5, tinta, true, 376);
+  caixa(26, 403, 376, 44, '#fff', 0);
+  linha('M26 447H402');
+  const colunasComissao = Math.max(1, Math.ceil(comissao.length / 3));
+  const larguraComissao = 370 / colunasComissao;
+  comissao.forEach(({ nome }, i) => {
+    ctx.font = '12.5px Arial, sans-serif';
+    if (ctx.measureText(nome).width > larguraComissao - 8) {
+      const partes = nome.split(/\s+/);
+      if (partes.length > 2) {
+        const primeiro = /^(Pr|Pb|Ev|Dc|Aux|Ir)\.$/i.test(partes[0]) ? 2 : 1;
+        nome = [...partes.slice(0, primeiro),
+          ...partes.slice(primeiro, -1).filter(p => !/^(da|das|de|do|dos)$/i.test(p)).map(p => p[0] + '.'),
+          partes.at(-1)].join(' ');
+      }
+    }
+    texto(30 + Math.floor(i / 3) * larguraComissao, 413 + (i % 3) * 14,
+      nome, 12.5, tinta, false, larguraComissao - 8, 'Arial, sans-serif');
+  });
+  ['Departamento de Patrimônio', 'Departamento Pessoal', 'Departamento de Obras']
+    .forEach((cargo, i) => campo(26, 464+i*22, 376, 178, cargo, nomes('geral', cargo)));
   painel(428, 352, 400, 169, 'Equipe administrativa', 'Apoio operacional  •  2027', '#f0f3f6');
   const cemini = cargos.get('administrativa/administrativo do cemini') || [];
   const linhas = [
