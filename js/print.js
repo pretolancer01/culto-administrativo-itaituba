@@ -266,15 +266,20 @@ export function montarPlanilhaWord(db, anoId, { parte = 'dirigentes', preenchida
 export function imprimir(html) {
   const alvo = document.getElementById('impressao');
   alvo.innerHTML = html;
+  // O Android pode emitir afterprint e beforeprint várias vezes para o mesmo
+  // trabalho ao mudar papel ou orientação. Só outra interação na página o encerra.
   document.body.classList.add('imprimindo');
-  const fim = () => { document.body.classList.remove('imprimindo'); window.removeEventListener('afterprint', fim); };
-  window.addEventListener('afterprint', fim);
-  // espera a logo carregar antes de abrir a janela de impressão
+  const encerrar = () => {
+    document.body.classList.remove('imprimindo');
+    window.removeEventListener('pointerdown', encerrar, true);
+    window.removeEventListener('keydown', encerrar, true);
+  };
+  const titulo = alvo.querySelector('.organograma') ? 'Organograma 2027' : 'Culto Administrativo';
   const imgs = [...alvo.querySelectorAll('img')].map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r; }));
   Promise.all(imgs).then(() => setTimeout(() => {
-    // No app Android a impressão é do próprio Android (não há afterprint): libera ao tocar de novo na tela
-    if (imprimirNoApp('Culto Administrativo')) window.addEventListener('pointerdown', fim, { once: true });
-    else window.print();
+    window.addEventListener('pointerdown', encerrar, true);
+    window.addEventListener('keydown', encerrar, true);
+    if (!imprimirNoApp(titulo)) window.print();
   }, 50));
 }
 
@@ -419,41 +424,46 @@ export function montarOrganograma2027(db) {
   }
   function painel(x, y, w, h, titulo, subtitulo, fundo = '#edf5f1') {
     caixa(x, y, w, h, fundo);
-    texto(x+13, y+21, titulo, 15, verde, true, w-26);
-    texto(x+13, y+37, subtitulo, 10.5, cinza, false, w-26);
+    texto(x+13, y+21, titulo, 17, verde, true, w-26);
+    texto(x+13, y+37, subtitulo, 11, cinza, false, w-26);
   }
   function campo(x, y, w, recuo, rotulo, valor) {
-    texto(x, y, rotulo, 11.4, tinta, true, recuo-4);
+    texto(x, y, rotulo, 12.5, tinta, true, recuo-4);
     caixa(x+recuo, y-15, w-recuo, 18, '#fff', 0);
     linha(`M${x+recuo} ${y+3}H${x+w}`);
-    texto(x+recuo+3, y-2, valor, 10, tinta, false, w-recuo-6, 'Arial, sans-serif');
+    texto(x+recuo+3, y-2, valor, 11.5, tinta, false, w-recuo-6, 'Arial, sans-serif');
   }
-  texto(30, 28, 'ASSEMBLEIA DE DEUS EM ITAITUBA   /   PA', 10, '#855719', true);
-  texto(30, 58, 'Organograma da igreja', 25, verde, false, 570, 'Georgia, serif');
-  texto(638, 34, 'PLANEJAMENTO', 10, cinza, true, 83);
-  texto(726, 50, '2027', 29, verde, false, 86, 'Georgia, serif');
-  caixa(276, 68, 290, 34, verde);
-  itens.push('<text x="421" y="90" text-anchor="middle" fill="white" font-size="17" font-weight="700">Assembleia Geral</text>');
-  linha('M421 102V112 M221 122V112H621V122 M221 361V379 M221 370H621V379 M30 553H812');
-  painel(30, 122, 382, 239, 'Diretoria Geral', '8 cargos na composição proposta para 2027');
+  texto(14, 24, 'ASSEMBLEIA DE DEUS EM ITAITUBA   /   PA', 11, '#855719', true);
+  texto(14, 53, 'Organograma da igreja', 26, verde, false, 268, 'Georgia, serif');
+  texto(643, 42, 'PLANEJAMENTO', 11, cinza, true, 89);
+  texto(740, 49, '2027', 31, verde, false, 87, 'Georgia, serif');
+  caixa(295, 16, 252, 41, verde);
+  itens.push('<text x="421" y="43" text-anchor="middle" fill="white" font-size="19" font-weight="700">Assembleia Geral</text>');
+  linha('M421 57V66 M214 76V66H628V76 M214 336V352 M214 344H628V352 M14 562H828');
+  painel(14, 76, 400, 260, 'Diretoria Geral', '8 cargos na composição proposta para 2027');
   const diretoria = ['Pastor Presidente', '1º Vice-Presidente', '2º Vice-Presidente', '3º Vice-Presidente',
     '1º Secretário', '2º Secretário', '1º Tesoureiro', '2º Tesoureiro'];
-  diretoria.forEach((cargo, i) => campo(43, 183+i*23, 356, 105, cargo, nomes('diretoria', cargo)));
-  painel(430, 122, 382, 239, 'Conselho Fiscal', '3 efetivos e 3 suplentes  •  arts. 34, 35 e 47, I');
+  diretoria.forEach((cargo, i) => campo(26, 140+i*25, 376, 110, cargo, nomes('diretoria', cargo)));
+  painel(428, 76, 400, 260, 'Conselho Fiscal', '3 efetivos e 3 suplentes  •  arts. 34, 35 e 47, I');
   ['1º Efetivo', '2º Efetivo', '3º Efetivo', '1º Suplente', '2º Suplente', '3º Suplente'].forEach((cargo, i) =>
-    campo(443, 183+i*23, 356, 83, cargo, nomes('diretoria', 'Conselho Fiscal — ' + cargo)));
-  texto(443, 321, 'Funções designadas entre os eleitos, sem vagas adicionais', 10, cinza, false, 355);
-  campo(443, 345, 172, 56, 'Presidente', juntar(fiscais.filter(p => /^president[ea]\b/.test(p.funcao))));
-  campo(630, 345, 169, 42, 'Relator', juntar(fiscais.filter(p => /^relatora?\b/.test(p.funcao))));
-  painel(30, 379, 431, 133, 'Demais órgãos de apoio à Diretoria', 'Responsáveis  •  art. 47, incisos II a V', '#fcf3e3');
+    campo(440, 140+i*25, 376, 85, cargo, nomes('diretoria', 'Conselho Fiscal — ' + cargo)));
+  texto(440, 290, 'Funções designadas entre os eleitos, sem vagas adicionais', 11.5, cinza, false, 376);
+  campo(440, 315, 185, 61, 'Presidente', juntar(fiscais.filter(p => /^president[ea]\b/.test(p.funcao))));
+  campo(636, 315, 180, 44, 'Relator', juntar(fiscais.filter(p => /^relatora?\b/.test(p.funcao))));
+  painel(14, 352, 400, 165, 'Demais órgãos de apoio à Diretoria', 'Responsáveis  •  art. 47, incisos II a V', '#fcf3e3');
   ['Comissão de Conselho e Doutrina', 'Departamento de Patrimônio', 'Departamento Pessoal', 'Departamento de Obras']
-    .forEach((cargo, i) => campo(43, 435+i*22, 405, 172, cargo, nomes('geral', cargo)));
-  painel(478, 379, 334, 133, 'Equipe administrativa', 'Apoio operacional  •  2027', '#f0f3f6');
-  ['Secretaria', 'Financeiro', 'Apoio', 'Serviços gerais'].forEach((cargo, i) =>
-    campo(491, 435+i*22, 308, 82, cargo, nomes('administrativa', cargo)));
+    .forEach((cargo, i) => campo(26, 416+i*28, 376, 178, cargo, nomes('geral', cargo)));
+  painel(428, 352, 400, 165, 'Equipe administrativa', 'Apoio operacional  •  2027', '#f0f3f6');
+  const cemini = cargos.get('administrativa/administrativo do cemini') || [];
+  const linhas = ['Secretaria', 'Financeiro', 'Apoio', 'Serviços gerais']
+    .map(cargo => [cargo, nomes('administrativa', cargo)]);
+  if (cemini.length) linhas.push(['CEMINI', cemini[0].nome]);
+  if (cemini.length > 1) linhas.push(['CEMINI', juntar(cemini.slice(1))]);
+  const passo = Math.min(28, 100 / (linhas.length - 1));
+  linhas.forEach(([cargo, nome], i) => campo(440, 405+i*passo, 376, 90, cargo, nome));
   // O Conselho Jurídico tem espaço próprio, fora dos órgãos enumerados no art. 47.
-  caixa(30, 519, 782, 29, '#edf5f1');
-  campo(43, 540, 756, 119, 'Conselho Jurídico', nomes('geral', 'Conselho Jurídico'));
-  texto(30, 569, 'Proposta de organização para 2027. O art. 25 do Estatuto de 2009 lista um vice-presidente. O art. 29 usa o plural sem fixar o número de vagas.', 10.5, cinza, false, 782);
+  caixa(14, 525, 814, 31, '#edf5f1');
+  campo(26, 546, 790, 120, 'Conselho Jurídico', nomes('geral', 'Conselho Jurídico'));
+  texto(14, 579, 'Proposta de organização para 2027. O art. 25 do Estatuto de 2009 lista um vice-presidente. O art. 29 usa o plural sem fixar o número de vagas.', 11.5, cinza, false, 814);
   return `<section class="organograma"><svg viewBox="0 0 842 595" font-family="${fonte}" aria-label="Organograma de 2027">${itens.join('')}</svg></section>`;
 }

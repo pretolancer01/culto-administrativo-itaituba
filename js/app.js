@@ -247,6 +247,7 @@ $('#abas').addEventListener('click', e => {
 $('#seletor-ano').addEventListener('change', e => store.mudarAno(Number(e.target.value)));
 $('#btn-imprimir').addEventListener('click', () => escolherImpressao());
 window.addEventListener('beforeprint', () => {
+  if (nativo && $('#impressao').firstElementChild) return;
   if (!document.body.classList.contains('imprimindo') && store?.ano) $('#impressao').innerHTML = montarDocumento(store.db, store.anoId);
 });
 

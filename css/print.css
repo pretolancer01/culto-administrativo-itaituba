@@ -105,6 +105,8 @@
 .certificado img { position: absolute; width: 17.815%; left: 41.0925%; top: 10.28%; height: auto; }
 @page homenagem { size: A4 landscape; margin: 0; }
 @media print {
+  #impressao:has(.organograma) { container-type: inline-size; }
+  .organograma { width: 100%; max-width: none; overflow: hidden; }
   #dialogo::backdrop { display: none !important; }
   #impressao:has(.certificado, .organograma) { page: homenagem; }
   .organograma, .certificado { page: homenagem; break-inside: avoid; }
@@ -120,3 +122,9 @@
 .galeria-certificados [data-ver] { cursor: pointer; padding: 0; background: transparent; border: 0; color: var(--tinta); width: 100%; font: inherit; font-size: .85rem; }
 .galeria-certificados [data-miniatura] { text-align: center; }
 .galeria-certificados .btn { margin: .25rem 0; }
+
+/* Quando a impressora só oferece retrato, gira a folha inteira para ocupar o A4. */
+@container (max-width: 220mm) {
+  .organograma { aspect-ratio: 595 / 839; }
+  .organograma svg { position: absolute; width: 141%; top: 0; left: 100%; transform-origin: top left; transform: rotate(90deg); }
+}

@@ -85,6 +85,7 @@ await teste('organograma 2027: cadastro por cargo, vacâncias, funções do Cons
           ['diretoria', '2º Vice-Presidente', []],
           ['diretoria', 'Conselho Fiscal — 2º Efetivo', ['Ana', 'Presidente']],
           ['diretoria', 'Conselho Fiscal — 1º Suplente', ['Rui', 'Relator']],
+          ['administrativa', 'Administrativo do CEMINI', ['Pessoa A'], ['Pessoa B']],
           ['administrativa', 'Financeiro', ['Maria dos Santos Souza Silva de Oliveira e Almeida']],
           ['geral', 'Conselho Jurídico', ['Júlia'], ['Paulo'], ['Luís']],
           ['geral', 'Departamento de Patrimônio', ['A & B'], ['C'], ['D']],
@@ -110,6 +111,7 @@ await teste('organograma 2027: cadastro por cargo, vacâncias, funções do Cons
     await p.waitForFunction(() => window.impresso);
     const linhas = await p.locator('#impressao .organograma text').allTextContents();
     assert.ok(linhas.includes('Pr. João Silva') && linhas.includes('A & B, C e D'));
+    assert.ok(linhas.includes('Pessoa A') && linhas.includes('Pessoa B'));
     assert.ok(linhas.includes('Conselho Jurídico') && linhas.includes('Júlia, Paulo e Luís'));
     assert.equal(linhas.filter(t => t === 'Ana').length, 2);
     assert.equal(linhas.filter(t => t === 'Rui').length, 2);
@@ -120,6 +122,7 @@ await teste('organograma 2027: cadastro por cargo, vacâncias, funções do Cons
     await p.click('#btn-imprimir');
     await p.click('[data-modelo=organograma-2027]');
     await p.waitForFunction(() => window.impresso);
+    await p.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.dispatchEvent(new Event('beforeprint')); });
     assert.deepEqual(await p.locator('#impressao .organograma text').allTextContents(), linhas);
   } finally { await contexto.close(); }
 });
@@ -914,8 +917,23 @@ await teste('dentro do app Android: sem botão de instalar, versão em Mais, imp
   await p.click('#form-login button[type=submit]');
   await p.waitForSelector('.numeros');
   await p.click('#btn-imprimir');
-  await p.click('[data-modelo=preenchido]');
+  await p.click('[data-modelo=organograma-2027]');
   await p.waitForFunction(() => window.__nativo.impressoes === 1);
+  for (const formato of ['portrait', 'landscape']) {
+    await p.evaluate(() => {
+      window.dispatchEvent(new Event('afterprint'));
+      window.dispatchEvent(new Event('beforeprint'));
+    });
+    const estilo = await p.addStyleTag({ content: '@page homenagem {size: A4 ' + formato + '; margin: 0}' });
+    const pdf = await p.pdf({ preferCSSPageSize: true, path: SAIDA + 'android-organograma-' + formato + '.pdf' });
+    assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length, 1);
+    assert.equal(await p.locator('#impressao .organograma').count(), 1);
+    assert.equal(await p.locator('#impressao .documento').count(), 0);
+    await estilo.evaluate(el => el.remove());
+  }
+  await p.click('#btn-imprimir');
+  await p.click('[data-modelo=preenchido]');
+  await p.waitForFunction(() => window.__nativo.impressoes === 2);
   await p.click('[data-aba=mais]');
   const mais = await p.locator('#conteudo').innerText();
   assert.ok(mais.includes('versão 1.0.105') && mais.includes('Procurar atualização do app'), 'versão do app em Mais');
