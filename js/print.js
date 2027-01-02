@@ -479,7 +479,7 @@ export function montarOrganograma2027(db) {
   const linhas = [
     ['Secretaria'],
     ['Financeiro'],
-    ['Assistente do Financeiro', 'Assistente do Financeiro (funcionária)'],
+    ['Assistente do Financeiro'],
     ['1º Apoio Financeiro à Tesouraria'],
     ['2º Apoio Financeiro à Tesouraria'],
     ['3º Apoio Financeiro à Tesouraria'],
