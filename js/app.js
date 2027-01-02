@@ -1165,8 +1165,7 @@ function telaDepartamentos() {
   const bloco = (tipo, titulo) => {
     const deps = departamentosAtivos(db, tipo);
     if (!deps.length && !ui.editarDeps) return '';
-    return `<h3 class="subtitulo">${titulo}</h3>
-    ${deps.map((d, i) => {
+    const cartao = (d, i) => {
       const ls = lideresDe(db, ano.id, d.id);
       const extra = ui.novosLideres.has(d.id) || !ls.length;
       if (ui.editarDeps) return `<div class="dep">
@@ -1196,6 +1195,13 @@ function telaDepartamentos() {
         ${d.tipo === 'administrativa' ? `<button class="btn btn-peq" data-acao="observacao-departamento" data-id="${d.id}">${d.observacao ? 'Editar observação' : 'Adicionar observação'}</button>` : ''}
         ${!ls.length || !extra ? `<button class="btn btn-peq" data-acao="lider-mais" data-dep="${d.id}">＋ Adicionar líder</button>` : ''}
       </div>`;
+    };
+    const temPai = d => deps.some(pai => pai.id === d.departamento_pai_id && pai.id !== d.id);
+    const lista = ui.editarDeps ? deps : deps.filter(d => !temPai(d));
+    return `<h3 class="subtitulo">${titulo}</h3>
+    ${lista.map((d, i) => {
+      const filhos = ui.editarDeps ? [] : deps.filter(f => f.departamento_pai_id === d.id && f.id !== d.id);
+      return cartao(d, i) + (filhos.length ? `<section class="dep-filhos" aria-label="Subdepartamentos de ${h(d.nome)}"><small class="dica">Subdepartamentos de ${h(d.nome)}</small>${filhos.map(cartao).join('')}</section>` : '');
     }).join('')}
     ${ui.editarDeps ? `<button class="btn" data-acao="dep-adicionar" data-tipo="${tipo}">＋ Novo em “${titulo}”</button>` : ''}`;
   };

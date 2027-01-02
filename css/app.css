@@ -632,3 +632,5 @@ body { overflow-wrap: break-word; }
 
 .dep-lider .in-funcao-lider { order: 2; flex: 1 1 65%; min-width: 0; }
 .dep-lider [data-acao="lider-confirmar"] { order: 3; }
+
+.dep-filhos { margin: 0 0 .9rem .7rem; padding-left: .65rem; border-left: 2px solid var(--bronze); }

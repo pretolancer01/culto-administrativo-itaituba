@@ -133,6 +133,8 @@ create table if not exists public.departamentos (
   criado_em  timestamptz not null default now()
 );
 
+alter table public.departamentos add column if not exists departamento_pai_id uuid references public.departamentos(id) on delete set null;
+
 create table if not exists public.lideres (
   id              uuid primary key default gen_random_uuid(),
   ano_id          int  not null references public.anos(id) on delete cascade,
@@ -529,7 +531,7 @@ language sql stable security definer set search_path = public as $$
        where c.ativa), '[]'::jsonb),
     'departamentos', coalesce((
       select jsonb_agg(jsonb_build_object(
-               'nome', d.nome, 'tipo', d.tipo, 'ordem', d.ordem, 'pendente', d.pendente,
+               'nome', concat_ws(' — ', (select pai.nome from departamentos pai where pai.id=d.departamento_pai_id), d.nome), 'tipo', d.tipo, 'ordem', d.ordem, 'pendente', d.pendente,
                'lideres', coalesce((select jsonb_agg(l.nome order by l.ordem, l.criado_em)
                                       from lideres l
                                      where l.departamento_id = d.id and l.ano_id = a.id),
@@ -1165,7 +1167,7 @@ language sql stable security definer set search_path = public as $$
        where c.ativa), '[]'::jsonb),
     'departamentos', coalesce((
       select jsonb_agg(jsonb_build_object(
-               'nome', d.nome, 'tipo', d.tipo, 'ordem', d.ordem, 'pendente', d.pendente,
+               'nome', concat_ws(' — ', (select pai.nome from departamentos pai where pai.id=d.departamento_pai_id), d.nome), 'tipo', d.tipo, 'ordem', d.ordem, 'pendente', d.pendente,
                'lideres', coalesce((select jsonb_agg(concat_ws(' · ', case when lp.id is null then l.nome else nome_com_cargo(lp.cargo, lp.nome) end, nullif(l.funcao, ''))
                                                       order by l.ordem, l.criado_em)
                                       from lideres l left join pessoas lp on lp.id = l.pessoa_id

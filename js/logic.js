@@ -499,7 +499,7 @@ export function listaFinal(db, anoId) {
                situacao: al?.situacao || 'aguardando' };
     }),
     departamentos: departamentosAtivos(db).map(d => ({
-      nome: d.nome, tipo: d.tipo, ordem: d.ordem, pendente: !!d.pendente,
+      nome: [porId(db.departamentos, d.departamento_pai_id)?.nome, d.nome].filter(Boolean).join(' — '), tipo: d.tipo, ordem: d.ordem, pendente: !!d.pendente,
       lideres: lideresDe(db, anoId, d.id).map(l => nomeLider(db, l)),
     })),
     promocoes: promocoesDoAno(db, anoId).map(pr => {
