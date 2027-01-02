@@ -440,10 +440,10 @@ export function montarOrganograma2027(db) {
   caixa(295, 16, 252, 41, verde);
   itens.push('<text x="421" y="43" text-anchor="middle" fill="white" font-size="19" font-weight="700">Assembleia Geral</text>');
   linha('M421 57V66 M214 76V66H628V76 M214 336V352 M214 344H628V352 M14 562H828');
-  painel(14, 76, 400, 260, 'Diretoria Geral', '8 cargos na composição proposta para 2027');
-  const diretoria = ['Pastor Presidente', '1º Vice-Presidente', '2º Vice-Presidente', '3º Vice-Presidente',
+  painel(14, 76, 400, 260, 'Diretoria Geral', '9 cargos na composição proposta para 2027');
+  const diretoria = ['Pastor Presidente', '1º Vice-Presidente', '2º Vice-Presidente', '3º Vice-Presidente', '4º Vice-Presidente',
     '1º Secretário', '2º Secretário', '1º Tesoureiro', '2º Tesoureiro'];
-  diretoria.forEach((cargo, i) => campo(26, 140+i*25, 376, 110, cargo, nomes('diretoria', cargo)));
+  diretoria.forEach((cargo, i) => campo(26, 140+i*22, 376, 110, cargo, nomes('diretoria', cargo)));
   painel(428, 76, 400, 260, 'Conselho Fiscal', '3 efetivos e 3 suplentes  •  arts. 34, 35 e 47, I');
   ['1º Efetivo', '2º Efetivo', '3º Efetivo', '1º Suplente', '2º Suplente', '3º Suplente'].forEach((cargo, i) =>
     campo(440, 140+i*25, 376, 85, cargo, nomes('diretoria', 'Conselho Fiscal — ' + cargo)));
