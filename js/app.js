@@ -1154,6 +1154,7 @@ function campoLider(departamento, lider = null) {
     <div class="busca-obreiros-resultados"></div>`;
 }
 
+const BOTAO_PULPITO_PAISAGEM = '<button type="button" class="btn" data-acao="pulpito" data-inicio="paisagem">Modo púlpito em paisagem</button>';
 const BOTAO_DEPARTAMENTOS_PAISAGEM = '<button type="button" class="btn" data-acao="departamentos-paisagem">🖨️ Departamentos em paisagem</button>';
 const BOTAO_PULPITO_DEPARTAMENTOS = '<button type="button" class="btn btn-primario" data-acao="pulpito" data-inicio="departamentos">📖 Modo púlpito dos departamentos</button>';
 
@@ -1164,7 +1165,7 @@ function telaDepartamentos() {
     // Os nomes e a estrutura dos cargos podem mudar no cadastro do ano aberto.
     const historico = ano.snapshot.departamentos;
     return `<h2 class="titulo">Departamentos de ${h(ano.ano)}</h2>
-      ${historico.length ? BOTAO_PULPITO_DEPARTAMENTOS + BOTAO_DEPARTAMENTOS_PAISAGEM : ''}
+      ${historico.length ? BOTAO_PULPITO_DEPARTAMENTOS + BOTAO_PULPITO_PAISAGEM + BOTAO_DEPARTAMENTOS_PAISAGEM : ''}
       <div class="colunas colunas-3">${SECOES_DEP.map(([tipo, titulo]) => {
         const grupo = historico.filter(d => grupoDepartamento(d) === tipo);
         return grupo.length ? `<div><h3 class="subtitulo">${h(titulo)}</h3>
@@ -1221,7 +1222,7 @@ function telaDepartamentos() {
   return `
   <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
     <h2 class="titulo" style="margin:0">Departamentos</h2>
-    ${departamentosAtivos(db).length ? BOTAO_PULPITO_DEPARTAMENTOS + BOTAO_DEPARTAMENTOS_PAISAGEM : ''}
+    ${departamentosAtivos(db).length ? BOTAO_PULPITO_DEPARTAMENTOS + BOTAO_PULPITO_PAISAGEM + BOTAO_DEPARTAMENTOS_PAISAGEM : ''}
     ${ano.ano === 2027 ? '<button type="button" class="btn" data-acao="organograma-2027">🖨️ Imprimir organograma de 2027</button>' : ''}
     ${leitura() ? '' : `<button class="btn ${ui.editarDeps ? 'btn-primario' : ''}" data-acao="dep-editar">${ui.editarDeps ? '✓ Concluir edição' : '✎ Editar departamentos'}</button>`}
   </div>
@@ -2047,6 +2048,7 @@ function descrever(a) {
 
 window.addEventListener('keydown', e => {
   if (!$('#pulpito').hidden) {
+    if (pulpito.paisagem && !['ArrowRight', 'ArrowLeft', 'Escape'].includes(e.key)) return;
     if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); moverPulpito(1); }
     else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); moverPulpito(-1); }
     else if (e.key === 'Escape') fecharPulpito();
@@ -2057,7 +2059,16 @@ window.addEventListener('keydown', e => {
 
 // ======================================================== MODO PÚLPITO
 // Leitura no tablet em letra bem grande, um item por vez, na mesma ordem do documento.
-const pulpito = { itens: [], i: 0 };
+const pulpito = { itens: [], i: 0, paisagem: false };
+function itensPulpitoPaisagem() {
+  const modelo = document.createElement('template');
+  modelo.innerHTML = montarDepartamentosPaisagem(store.db, store.ano, { omitirCoral: true });
+  return $$('.secao-departamentos-paisagem', modelo.content).map(secao => ({
+    secao: $('h2', secao).textContent,
+    html: secao.outerHTML,
+  }));
+}
+
 function itensPulpito(somenteDepartamentos = false) {
   const ano = store.ano;
   const lista = ano.status === 'fechado' && ano.snapshot ? ano.snapshot : listaFinal(store.db, ano.id);
@@ -2095,14 +2106,14 @@ function contaSecao(itens, i) {
 function desenharPulpito() {
   const { itens, i } = pulpito, it = itens[i];
   $('#pulpito').innerHTML = `
-    <div class="pulpito-topo"><span>${h(it.secao)}</span><span class="pulpito-conta">${contaSecao(itens, i)}</span>
+    <div class="pulpito-topo"><span>${h(it.secao)}</span><span class="pulpito-conta">${pulpito.paisagem ? (i + 1) + ' de ' + itens.length : contaSecao(itens, i)}</span>
       <button class="pulpito-fechar" data-pulpito="fechar" aria-label="Fechar modo púlpito">✕</button></div>
-    <div class="pulpito-corpo ${it.capa ? 'capa' : ''} ${it.nomes.length > 4 ? 'muitos' : it.nomes.length > 2 ? 'varios' : ''}">
+    ${pulpito.paisagem ? `<div class="pulpito-paisagem-corpo" tabindex="0" aria-label="Departamentos em paisagem"><article class="departamentos-paisagem">${it.html}</article></div>` : `<div class="pulpito-corpo ${it.capa ? 'capa' : ''} ${it.nomes.length > 4 ? 'muitos' : it.nomes.length > 2 ? 'varios' : ''}">
       <div class="pulpito-titulo">${h(it.titulo)}</div>
       ${it.rotuloNomes ? `<div class="pulpito-observacao">${h(it.rotuloNomes)}</div>` : ''}
       ${it.nomes.map(n => `<div class="pulpito-nome">${h(n)}</div>`).join('')}
       ${it.observacao?.trim() ? `<div class="pulpito-observacao">${h(it.observacao.trim())}</div>` : ''}
-    </div>
+    </div>`}
     <div class="pulpito-nav">
       <button data-pulpito="-1" ${i === 0 ? 'disabled' : ''}>◀ Anterior</button>
       <button data-pulpito="1" ${i === itens.length - 1 ? 'disabled' : ''}>Próximo ▶</button>
@@ -2110,9 +2121,10 @@ function desenharPulpito() {
 }
 function abrirPulpito(inicio) {
   if (!store?.ano) return;
-  const itens = itensPulpito(inicio === 'departamentos');
+  const paisagem = inicio === 'paisagem';
+  const itens = paisagem ? itensPulpitoPaisagem() : itensPulpito(inicio === 'departamentos');
   if (!itens.length) return;
-  pulpito.itens = itens; pulpito.i = 0;
+  pulpito.itens = itens; pulpito.i = 0; pulpito.paisagem = paisagem;
   // aberto pela aba Dirigentes: começa na 1ª congregação (dá para voltar à Diretoria com "Anterior")
   if (inicio === 'congregacoes') pulpito.i = Math.max(0, pulpito.itens.findIndex(x => x.secao.startsWith('Dirigentes das Congregações')));
   const el = $('#pulpito'); if (el.hidden) marcarHistorico(); el.hidden = false; document.body.classList.add('com-pulpito');
@@ -2130,13 +2142,14 @@ function moverPulpito(d) {
 $('#pulpito').addEventListener('click', e => {
   const b = e.target.closest('[data-pulpito]');
   if (b) { b.dataset.pulpito === 'fechar' ? fecharPulpito() : moverPulpito(Number(b.dataset.pulpito)); return; }
+  if (pulpito.paisagem) return;
   // tocar na metade direita avança; na esquerda volta
   moverPulpito(e.clientX > window.innerWidth / 2 ? 1 : -1);
 });
 let toquePulpito = null;
 $('#pulpito').addEventListener('touchstart', e => { toquePulpito = e.touches[0].clientX; }, { passive: true });
 $('#pulpito').addEventListener('touchend', e => {
-  if (toquePulpito == null) return;
+  if (pulpito.paisagem || toquePulpito == null) return;
   const dx = e.changedTouches[0].clientX - toquePulpito; toquePulpito = null;
   if (Math.abs(dx) > 60) { e.preventDefault(); moverPulpito(dx < 0 ? 1 : -1); }
 });

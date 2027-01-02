@@ -498,7 +498,7 @@ export function montarOrganograma2027(db) {
   return `<section class="organograma"><svg viewBox="0 0 842 595" font-family="${fonte}" aria-label="Organograma de 2027">${itens.join('')}</svg></section>`;
 }
 
-export function montarDepartamentosPaisagem(db, ano) {
+export function montarDepartamentosPaisagem(db, ano, { omitirCoral = false } = {}) {
   if (!ano) return '';
   const lista = ano.status === 'fechado' && ano.snapshot ? ano.snapshot : listaFinal(db, ano.id);
   const departamentos = lista.departamentos || [];
@@ -523,7 +523,8 @@ export function montarDepartamentosPaisagem(db, ano) {
     </div>`;
   }
   const paginas = secoes.map(([tipo, titulo]) => {
-    const setores = departamentos.filter(d => grupoDepartamento(d) === tipo);
+    const setores = departamentos.filter(d => grupoDepartamento(d) === tipo &&
+      (!omitirCoral || normalizar(d.nome) !== 'coral kadosh'));
     if (!setores.length) return '';
     const linhas = [];
     for (let i = 0; i < setores.length; i += 2) {

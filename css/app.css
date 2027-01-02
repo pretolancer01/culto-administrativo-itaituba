@@ -634,3 +634,8 @@ body { overflow-wrap: break-word; }
 .dep-lider [data-acao="lider-confirmar"] { order: 3; }
 
 .dep-filhos { margin: 0 0 .9rem .7rem; padding-left: .65rem; border-left: 2px solid var(--bronze); }
+
+.pulpito-paisagem-corpo { flex: 1; min-height: 0; overflow: auto; background: #fff; }
+.pulpito-paisagem-corpo .departamentos-paisagem { max-width: 297mm; margin: 0 auto; padding: 2mm; }
+.pulpito-paisagem-corpo .cab-departamentos-paisagem h2 { font-size: clamp(1rem, 3.5vw, 22pt); }
+.pulpito-paisagem-corpo .cab-departamentos-paisagem img { flex: none; width: min(35mm, 25vw); }
