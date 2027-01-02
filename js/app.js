@@ -130,7 +130,7 @@ let aba = (location.hash.slice(1) || 'resumo');
 const rascunhosLideres = new Map();
 const chaveLider = foco => store.anoId + ':' + foco;
 const ui = { busca: '', filtro: 'todas', editarDeps: false, novosLideres: new Set(), historico: null, backups: null,
-             acessos: null, obBusca: '', obCargo: '', obSituacao: '' };
+             acessos: null, obBusca: '', obIrmas: false, obCargo: '', obSituacao: '' };
 const leitura = () => usuario?.papel === 'leitura';
 
 const calendario = criarCalendario({ h, leitura, render, dialogo, confirmar, toast, uuid,
@@ -986,11 +986,13 @@ conteudo.addEventListener('touchend', e => {
 function telaObreiros() {
   const db = store.db, ano = store.ano;
   if (!ano) return '';
-  const lista = obreiros(db, ano.id, { busca: ui.obBusca, cargo: ui.obCargo, situacao: ui.obSituacao });
-  const total = db.pessoas.filter(p => p.ativo !== false).length;
+  const irma = p => Boolean(p.irma) === ui.obIrmas;
+  const pessoas = db.pessoas.filter(irma);
+  const lista = obreiros({ ...db, pessoas }, ano.id, { busca: ui.obBusca, cargo: ui.obCargo, situacao: ui.obSituacao });
+  const total = pessoas.filter(p => p.ativo !== false).length;
   const porCargo = new Map();
-  for (const p of db.pessoas.filter(p => p.ativo !== false)) porCargo.set(p.cargo || '', (porCargo.get(p.cargo || '') || 0) + 1);
-  const retirados = db.pessoas.filter(p => p.ativo === false).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  for (const p of pessoas.filter(p => p.ativo !== false)) porCargo.set(p.cargo || '', (porCargo.get(p.cargo || '') || 0) + 1);
+  const retirados = pessoas.filter(p => p.ativo === false).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   const LIMITE = 150;
   const trava = bloqueado();
   const linha = o => {
@@ -1007,13 +1009,14 @@ function telaObreiros() {
         <div class="obreiro-sits">${sits.join(' ')}</div>
       </div>
       ${leitura() ? '' : `<span class="grupo-btn obreiro-acoes">
-        ${!trava ? `<button class="btn btn-peq" data-acao="promover" data-pessoa="${p.id}" title="Promover no culto de ${ano.ano}">⬆ Promover</button>` : ''}
-        ${!trava && !o.dirigente ? `<button class="btn btn-peq" data-acao="alocar" data-pessoa="${p.id}">Colocar em…</button>` : ''}
+        ${!trava && !ui.obIrmas ? `<button class="btn btn-peq" data-acao="promover" data-pessoa="${p.id}" title="Promover no culto de ${ano.ano}">⬆ Promover</button>` : ''}
+        ${!trava && !ui.obIrmas && !o.dirigente ? `<button class="btn btn-peq" data-acao="alocar" data-pessoa="${p.id}">Colocar em…</button>` : ''}
         <button class="btn btn-peq btn-icone" data-acao="editar-pessoa" data-pessoa="${p.id}" title="Editar cadastro e cargo">✎</button>
       </span>`}</li>`;
   };
   return `
-  <h2 class="titulo">Obreiros <small class="dica">${total} no banco</small></h2>
+  <div class="grupo-btn" aria-label="Cadastros"><button class="btn ${!ui.obIrmas ? 'btn-primario' : ''}" data-acao="lista-pessoas" data-irmas="false">Obreiros</button><button class="btn ${ui.obIrmas ? 'btn-primario' : ''}" data-acao="lista-pessoas" data-irmas="true">Dados das irmãs</button></div>
+  <h2 class="titulo">${ui.obIrmas ? 'Dados das irmãs' : 'Obreiros'} <small class="dica">${total} no banco</small></h2>
   <div class="filtros">
     <input type="search" id="busca-obreiro" data-foco="busca-obreiro" placeholder="Buscar pelo nome…" value="${h(ui.obBusca)}">
     <select id="filtro-situacao" aria-label="Situação no ano" style="flex:0 1 230px">
@@ -1025,7 +1028,7 @@ function telaObreiros() {
     <button class="chip ${!ui.obCargo ? 'ativo' : ''}" data-cargo-chip="">Todos</button>
     ${CARGOS.map(c => `<button class="chip ${ui.obCargo === c.nome ? 'ativo' : ''}" data-cargo-chip="${h(c.nome)}">${h(c.nome)} · ${porCargo.get(c.nome) || 0}</button>`).join('')}
   </div>
-  ${leitura() ? '' : `<details class="cartao" ${db.pessoas.length ? '' : 'open'}><summary><b>＋ Cadastrar obreiro</b></summary>
+  ${leitura() ? '' : `<details class="cartao" ${db.pessoas.length ? '' : 'open'}><summary><b>＋ ${ui.obIrmas ? 'Cadastrar irmã' : 'Cadastrar obreiro'}</b></summary>
     <form id="form-obreiro" class="form-obreiro">
       <label>Nome (como aparece na lista) <input name="nome" required autocapitalize="words"></label>
       <label>Nome completo (opcional) <input name="nome_completo" autocapitalize="words"></label>
@@ -1036,7 +1039,7 @@ function telaObreiros() {
       <button class="btn btn-primario" style="margin-top:.6rem">Cadastrar</button>
     </form></details>`}
   <div class="cartao">
-    <p class="dica" style="margin-top:0">${lista.length} obreiro${lista.length === 1 ? '' : 's'} neste filtro${lista.length > LIMITE ? ` · mostrando ${LIMITE}; use a busca para achar os demais` : ''}.</p>
+    <p class="dica" style="margin-top:0">${lista.length} ${lista.length === 1 ? 'cadastro' : 'cadastros'} neste filtro${lista.length > LIMITE ? ` · mostrando ${LIMITE}; use a busca para achar os demais` : ''}.</p>
     ${lista.length ? `<ul class="lista-nomes lista-obreiros">${lista.slice(0, LIMITE).map(linha).join('')}</ul>` : '<p class="vazio">Ninguém neste filtro.</p>'}
   </div>
   ${retirados.length && !leitura() ? `<details class="cartao"><summary>Retirados da lista (${retirados.length})</summary>
@@ -1051,7 +1054,7 @@ conteudo.addEventListener('submit', e => {
     if (!limparNome(d.nome)) { toast('Digite o nome do obreiro.', { erro: true }); return; }
     try {
       store.acao({ tipo: 'upsert', tabela: 'pessoas', linha: { id: uuid(), nome: limparNome(d.nome), nome_completo: limparNome(d.nome_completo) || null,
-        cargo: d.cargo || null, congregacao_id: d.congregacao_id || null, ativo: true, novo_em_ano: store.ano?.ano ?? null, observacao: null } });
+        cargo: d.cargo || null, irma: ui.obIrmas, congregacao_id: d.congregacao_id || null, ativo: true, novo_em_ano: store.ano?.ano ?? null, observacao: null } });
       toast(`${limparNome(d.nome)} cadastrado.`);
     } catch (err) { toast(err.message, { erro: true }); }
   }
@@ -1110,17 +1113,19 @@ function telaDepartamentos() {
       </div>`;
       if (trava) return `<div class="dep">
         <div class="dep-cab"><span class="dep-nome">${h(d.nome)}</span>${d.pendente ? '<span class="sit sit-vago">pendente</span>' : ''}</div>
+        ${d.observacao ? `<div class="dep-pend">${h(d.observacao)}</div>` : ''}
         ${ls.length ? ls.map(l => `<div class="dep-leitura">${h(nomeLider(db, l))}</div>`).join('') : '<div class="dep-leitura vazio">a definir</div>'}
       </div>`;
       return `<div class="dep">
         <div class="dep-cab"><span class="dep-nome">${h(d.nome)}</span>${d.pendente ? '<span class="sit sit-vago">pendente</span>' : ''}
           <small class="dica">${ls.length} líder${ls.length === 1 ? '' : 'es'}</small></div>
-        ${d.pendente && d.observacao ? `<div class="dep-pend">${h(d.observacao)}</div>` : ''}
+        ${d.observacao ? `<div class="dep-pend"><strong>Observação</strong> · ${h(d.observacao)}</div>` : ''}
         ${ls.map(l => { const p = l.pessoa_id ? porId(db.pessoas, l.pessoa_id) : null; return `<div class="dep-lider">
           ${campoLider(d, l)}
           ${p?.cargo ? `<span class="cargo cargo-lider" title="${h(p.cargo)}">${h(sigla(p.cargo))}</span>` : ''}
           <button class="btn btn-icone" data-acao="lider-remover" data-lider="${l.id}" title="Remover líder">✕</button></div>`; }).join('')}
         ${extra ? `<div class="dep-lider">${campoLider(d)}</div>` : ''}
+        ${d.tipo === 'administrativa' ? `<button class="btn btn-peq" data-acao="observacao-departamento" data-id="${d.id}">${d.observacao ? 'Editar observação' : 'Adicionar observação'}</button>` : ''}
         ${!ls.length || !extra ? `<button class="btn btn-peq" data-acao="lider-mais" data-dep="${d.id}">＋ Adicionar líder</button>` : ''}
       </div>`;
     }).join('')}
@@ -1401,15 +1406,26 @@ const ACOES = {
     store.acao({ tipo: 'rpc', fn: 'desfazer_promocao', args: { p_ano_id: store.anoId, p_pessoa_id: p.id } });
     toast(`Promoção de ${p.nome} desfeita.`);
   },
+  'observacao-departamento': async t => {
+    if (bloqueado()) return;
+    const setor = porId(store.db.departamentos, t.dataset.id);
+    if (!setor) return;
+    const dados = await dialogo({ titulo: 'Observação · ' + setor.nome, corpo:
+      `<label>Observação <textarea name="observacao" maxlength="400">${h(setor.observacao || '')}</textarea></label>` });
+    if (dados) store.acao({ tipo: 'update', tabela: 'departamentos', id: setor.id,
+      patch: { observacao: dados.observacao.trim() || null } });
+  },
+  'lista-pessoas': t => { ui.obIrmas = t.dataset.irmas === 'true'; ui.obBusca = ''; ui.obCargo = ''; ui.obSituacao = ''; render(); },
   'editar-pessoa': async t => {
     const p = porId(store.db.pessoas, t.dataset.pessoa);
     const alocado = alocacaoDaPessoa(store.db, store.anoId, p.id);
-    const r = await dialogo({ titulo: 'Cadastro do obreiro', corpo: `
+    const r = await dialogo({ titulo: 'Cadastro da pessoa', corpo: `
       <label>Nome (como aparece na lista e no documento) <input name="nome" value="${h(p.nome)}" required></label>
       <label>Nome completo <input name="nome_completo" value="${h(p.nome_completo || '')}"></label>
       <label>Cargo <select name="cargo">${opcoesCargo(p.cargo)}</select></label>
       <p class="dica" style="margin:.1rem 0 .4rem">Aqui é só para corrigir o cadastro. Promoção no culto: use <b>⬆ Promover</b> (fica registrada).</p>
       <label>Congrega em <select name="congregacao_id">${opcoesCongregacao(p.congregacao_id)}</select></label>
+      <label>Lista do cadastro <select name="irma"><option value="false">Obreiros</option><option value="true" ${p.irma ? 'selected' : ''}>Dados das irmãs</option></select></label>
       <label>Observação <input name="obs" value="${h(p.observacao || '')}"></label>
       ${alocado ? '' : '<label style="display:flex;gap:.4rem;align-items:center;color:var(--tinta)"><input type="checkbox" name="retirar" style="width:1.3rem;height:1.3rem;min-height:0;flex:none"> Retirar da lista (não aparece mais nas sugestões)</label>'}` });
     if (!r) return;
@@ -1419,6 +1435,7 @@ const ACOES = {
     if ((r.cargo || null) !== (p.cargo || null)) patch.cargo = r.cargo || null;
     if ((r.congregacao_id || null) !== (p.congregacao_id || null)) patch.congregacao_id = r.congregacao_id || null;
     if ((r.obs || null) !== (p.observacao || null)) patch.observacao = r.obs || null;
+    if ((r.irma === 'true') !== Boolean(p.irma)) patch.irma = r.irma === 'true';
     if (r.retirar) patch.ativo = false;
     if (!Object.keys(patch).length) return;
     store.acao({ tipo: 'update', tabela: 'pessoas', id: p.id, patch });

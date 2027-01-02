@@ -102,6 +102,8 @@ create table if not exists public.pessoas (
   constraint pessoas_nome_unico unique (nome_norm)
 );
 
+alter table public.pessoas add column if not exists irma boolean not null default false;
+
 create table if not exists public.alocacoes (
   id             uuid primary key default gen_random_uuid(),
   ano_id         int  not null references public.anos(id) on delete cascade,
@@ -816,8 +818,8 @@ begin
 
   insert into anos select * from jsonb_populate_recordset(null::anos, p_dados -> 'anos');
   insert into congregacoes select * from jsonb_populate_recordset(null::congregacoes, p_dados -> 'congregacoes');
-  insert into pessoas (id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em)
-    select id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em
+  insert into pessoas (id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em, irma)
+    select id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em, coalesce(irma, false)
       from jsonb_populate_recordset(null::pessoas, p_dados -> 'pessoas');
   insert into alocacoes select * from jsonb_populate_recordset(null::alocacoes, p_dados -> 'alocacoes');
   insert into departamentos select * from jsonb_populate_recordset(null::departamentos, p_dados -> 'departamentos');
@@ -1247,8 +1249,8 @@ begin
 
   insert into anos select * from jsonb_populate_recordset(null::anos, p_dados -> 'anos');
   insert into congregacoes select * from jsonb_populate_recordset(null::congregacoes, p_dados -> 'congregacoes');
-  insert into pessoas (id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em)
-    select id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em
+  insert into pessoas (id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em, irma)
+    select id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em, coalesce(irma, false)
       from jsonb_populate_recordset(null::pessoas, p_dados -> 'pessoas');
   insert into alocacoes select * from jsonb_populate_recordset(null::alocacoes, p_dados -> 'alocacoes');
   insert into departamentos select * from jsonb_populate_recordset(null::departamentos, p_dados -> 'departamentos');
