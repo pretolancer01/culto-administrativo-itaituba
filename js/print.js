@@ -497,12 +497,39 @@ export function montarOrganograma2027(db) {
   return `<section class="organograma"><svg viewBox="0 0 842 595" font-family="${fonte}" aria-label="Organograma de 2027">${itens.join('')}</svg></section>`;
 }
 
+function montarFichasPaisagem(cfg, ano, secoes, ficha) {
+  const igreja = cfg.nome_igreja || 'Assembleia de Deus em Itaituba';
+  const paginas = secoes.map(({ tipo, titulo, itens: setores }) => {
+    if (!setores.length) return '';
+    const linhas = [];
+    if (tipo === 'diretoria') {
+      const meio = Math.ceil(setores.length / 2);
+      const esquerda = setores.slice(0, meio).map(ficha).join('');
+      const direita = setores.slice(meio).map(ficha).join('');
+      linhas.push(`<tr class="diretoria-em-colunas"><td>${esquerda}</td><td>${direita}</td></tr>`);
+    } else {
+      for (let i = 0; i < setores.length; i += 2) {
+        linhas.push(`<tr><td>${ficha(setores[i])}</td><td>${setores[i + 1] ? ficha(setores[i + 1]) : ''}</td></tr>`);
+      }
+    }
+    return `<section class="secao-departamentos-paisagem secao-${tipo}">
+      <table>
+        <thead><tr><th colspan="2"><div class="cab-departamentos-paisagem">
+          <img src="${esc(cfg.logo || LOGO_PADRAO)}" alt="">
+          <div><p>${esc(igreja)} · ${esc(ano.ano)}</p><h2>${esc(titulo)}</h2></div>
+        </div></th></tr></thead>
+        <tbody>${linhas.join('')}</tbody>
+      </table>
+    </section>`;
+  }).join('');
+  return paginas ? `<article class="departamentos-paisagem">${paginas}</article>` : '';
+}
+
 export function montarDepartamentosPaisagem(db, ano, { omitirCoral = false } = {}) {
   if (!ano) return '';
   const lista = ano.status === 'fechado' && ano.snapshot ? ano.snapshot : listaFinal(db, ano.id);
   const departamentos = lista.departamentos || [];
   const cfg = db.configuracoes || {};
-  const igreja = cfg.nome_igreja || 'Assembleia de Deus em Itaituba';
   const secoes = [
     ['diretoria', 'Diretoria Geral'],
     ['conselho-fiscal', 'Conselho Fiscal'],
@@ -523,23 +550,33 @@ export function montarDepartamentosPaisagem(db, ano, { omitirCoral = false } = {
       ${d.observacao?.trim() ? `<p class="setor-nota"><b>Observação</b> · ${esc(d.observacao.trim())}</p>` : ''}
     </div>`;
   }
-  const paginas = secoes.map(([tipo, titulo]) => {
-    const setores = departamentos.filter(d => grupoDepartamento(d) === tipo &&
-      (!omitirCoral || normalizar(d.nome) !== 'coral kadosh'));
-    if (!setores.length) return '';
-    const linhas = [];
-    for (let i = 0; i < setores.length; i += 2) {
-      linhas.push(`<tr><td>${ficha(setores[i])}</td><td>${setores[i + 1] ? ficha(setores[i + 1]) : ''}</td></tr>`);
-    }
-    return `<section class="secao-departamentos-paisagem secao-${tipo}">
-      <table>
-        <thead><tr><th colspan="2"><div class="cab-departamentos-paisagem">
-          <img src="${esc(cfg.logo || LOGO_PADRAO)}" alt="">
-          <div><p>${esc(igreja)} · ${esc(ano.ano)}</p><h2>${esc(titulo)}</h2></div>
-        </div></th></tr></thead>
-        <tbody>${linhas.join('')}</tbody>
-      </table>
-    </section>`;
-  }).join('');
-  return paginas ? `<article class="departamentos-paisagem">${paginas}</article>` : '';
+  const grupos = secoes.map(([tipo, titulo]) => ({ tipo, titulo,
+    itens: departamentos.filter(d => grupoDepartamento(d) === tipo &&
+      (!omitirCoral || normalizar(d.nome) !== 'coral kadosh')),
+  }));
+  return montarFichasPaisagem(cfg, ano, grupos, ficha);
+}
+
+export function montarDirigentesPaisagem(db, ano) {
+  if (!ano) return '';
+  const lista = ano.status === 'fechado' && ano.snapshot ? ano.snapshot : listaFinal(db, ano.id);
+  const congregacoes = lista.congregacoes || [];
+  const numero = numerosCongregacoes(congregacoes);
+  const areas = new Map();
+  for (const congregacao of congregacoes) {
+    const area = congregacao.area || 'Sem área definida';
+    if (!areas.has(area)) areas.set(area, []);
+    areas.get(area).push(congregacao);
+  }
+  const secoes = [...areas.entries()].sort(([a], [b]) => a.localeCompare(b, 'pt-BR', { numeric: true }))
+    .map(([area, itens]) => ({ tipo: 'congregacoes', titulo: 'Dirigentes · ' + area, itens }));
+  return montarFichasPaisagem(db.configuracoes || {}, ano, secoes, c => `<div class="setor-paisagem">
+    <h3>${numero(c)}. ${esc(c.nome)}</h3>
+    <ul>
+      <li>${c.dirigente ? `<b>${esc(c.dirigente)}</b>` :
+        `<span class="setor-vaga">${c.situacao === 'vago' ? 'Vaga' : 'Dirigente a definir'}</span>`}</li>
+      ${c.vice_dirigente ? `<li><span>Vice-dirigente · </span><b>${esc(c.vice_dirigente)}</b></li>` : ''}
+    </ul>
+    ${c.observacao_pulpito?.trim() ? `<p class="setor-nota"><b>Observação</b> · ${esc(c.observacao_pulpito.trim())}</p>` : ''}
+  </div>`);
 }

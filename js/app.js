@@ -2,7 +2,7 @@ import { criarCalendario } from './calendario.js';
 import { Store } from './store.js';
 import { criarBackendSupabase } from './backend-supabase.js';
 import { criarBackendDemo } from './backend-demo.js';
-import { montarDepartamentosPaisagem, montarOrganograma2027, liderancas2026, dirigentes2026, montarCertificados, montarDocumento, montarPlanilhaWord, PARTES_PLANILHA, imprimir, dataPorExtenso } from './print.js';
+import { montarDirigentesPaisagem, montarDepartamentosPaisagem, montarOrganograma2027, liderancas2026, dirigentes2026, montarCertificados, montarDocumento, montarPlanilhaWord, PARTES_PLANILHA, imprimir, dataPorExtenso } from './print.js';
 import { nativo, infoApp, corpoInstalar, instalarNoNavegador, procurarAtualizacao, baixarAtualizacao, salvarNoApp, LINK } from './nativo.js';
 import {
   SITUACOES, CARGOS, sigla, nomeComCargo, nomeLider, normalizar, limparNome, uuid, porId, congregacoesAtivas,
@@ -418,6 +418,13 @@ function imprimirDepartamentosPaisagem(ano = store?.ano) {
   imprimir(html);
 }
 
+function imprimirDirigentesPaisagem(ano = store?.ano) {
+  const html = montarDirigentesPaisagem(store.db, ano);
+  if (!html) return toast('Nenhuma congregação para imprimir neste ano.');
+  toast(AVISO_IMPRESSAO, { tempo: 5000 });
+  imprimir(html);
+}
+
 async function escolherModelo(comCertificados = false) {
   return dialogo({
     titulo: 'Como deseja imprimir?',
@@ -426,7 +433,7 @@ async function escolherModelo(comCertificados = false) {
       <p class="dica">Mostra os nomes escolhidos. Para decisões pendentes, indica o nome anterior com o ano de referência.</p>
       <button type="button" data-modelo="branco" class="btn">Em branco</button>
       <p class="dica">Deixa os nomes livres para preencher à mão. Os dois modelos têm espaço para observações.</p>
-      ${comCertificados ? '<button type="button" data-modelo="departamentos-paisagem" class="btn">Departamentos em paisagem</button>' : ''}
+      ${comCertificados ? '<button type="button" data-modelo="departamentos-paisagem" class="btn">Departamentos em paisagem</button><button type="button" data-modelo="dirigentes-paisagem" class="btn">Dirigentes em paisagem</button>' : ''}
       ${comCertificados && store.db.anos.some(a => a.ano === 2027) ? '<button type="button" data-modelo="organograma-2027" class="btn">Organograma de 2027</button>' : ''}
       ${comCertificados ? '<button type="button" data-modelo="certificados" class="btn">Certificados dos dirigentes de 2026</button><button type="button" data-modelo="certificados-departamentos" class="btn">Certificados dos departamentos de 2026</button>' : ''}
     </div>`,
@@ -440,6 +447,7 @@ async function escolherModelo(comCertificados = false) {
 async function escolherImpressao(ano = store?.ano) {
   if (!ano) return;
   const modo = await escolherModelo(true);
+  if (modo === 'dirigentes-paisagem') return imprimirDirigentesPaisagem(ano);
   if (modo === 'departamentos-paisagem') return imprimirDepartamentosPaisagem(ano);
   if (modo === 'organograma-2027') return imprimirOrganograma2027();
   if (modo === 'certificados' || modo === 'certificados-departamentos') {
@@ -654,6 +662,7 @@ function telaDirigentes() {
   <h2 class="titulo">Dirigentes de ${ano.ano} <small class="dica">${r.comDirigente.length} de ${r.total} definidos</small></h2>
   <p class="dica" style="margin-top:0">Para alterar o dirigente, use a aba Congregações.</p>
   <button class="btn btn-primario btn-sequencia" data-acao="pulpito" data-inicio="congregacoes">📖 Modo púlpito: ler em letra grande, um por vez</button>
+  <button type="button" class="btn btn-sequencia" data-acao="dirigentes-paisagem">🖨️ Dirigentes em paisagem</button>
   <div class="chips" style="margin-bottom:.6rem">${filtros.map(([k, v]) => `<button class="chip ${so === k ? 'ativo' : ''}" data-dir-filtro="${k}">${v}</button>`).join('')}</div>
   ${linhas.length ? `<div class="colunas colunas-dir">${corpo}</div>` : '<p class="vazio">Nenhuma congregação neste filtro.</p>'}`;
 }
@@ -1603,6 +1612,7 @@ const ACOES = {
   },
   'cong-reativar': t => store.acao({ tipo: 'update', tabela: 'congregacoes', id: t.dataset.id, patch: { ativa: true } }),
   'organograma-2027': imprimirOrganograma2027,
+  'dirigentes-paisagem': () => imprimirDirigentesPaisagem(),
   'departamentos-paisagem': () => imprimirDepartamentosPaisagem(),
   'certificados-2026': () => certificados2026(),
   'certificados-departamentos': () => certificados2026(true),
