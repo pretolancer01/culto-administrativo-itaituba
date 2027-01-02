@@ -570,7 +570,41 @@ function telaResumo() {
     <div class="cartao"><h3 class="subtitulo" style="margin-top:0">Saíram ${prev ? `(eram dirigentes em ${prev.ano})` : ''} · ${r.sairam.length}</h3>
       ${r.sairam.length ? `<ul class="lista-nomes">${r.sairam.map(s => `<li><span>${h(nomeComCargo(s.pessoa))}</span><small class="dica">estava em ${h(s.congregacao.nome)}</small></li>`).join('')}</ul>` : '<p class="vazio">Ninguém.</p>'}
     </div>
-  </div>`;
+  </div>
+  ${resumoDepartamentos(db, ano)}`;
+}
+
+function resumoDepartamentos(db, ano) {
+  const lista = ano.status === 'fechado' && ano.snapshot
+    ? ano.snapshot.departamentos || [] : listaFinal(db, ano.id).departamentos;
+  const grupos = TIPOS_DEP.map(([tipo, titulo]) => ({
+    titulo, setores: lista.filter(d => d.tipo === tipo),
+  })).filter(g => g.setores.length);
+  if (!grupos.length) return '';
+  const preenchido = d => (d.lideres || []).some(nome => String(nome || '').trim());
+  const comEquipe = lista.filter(preenchido).length;
+  const vagas = lista.length - comEquipe;
+  return `<section class="resumo-departamentos" aria-labelledby="titulo-resumo-departamentos">
+    <h2 class="titulo" id="titulo-resumo-departamentos">Resumo da Diretoria e dos Departamentos</h2>
+    <p class="dica">${comEquipe} com responsáveis · ${vagas} em aberto · ${lista.length} no total</p>
+    <div class="colunas">
+      ${grupos.map(({ titulo, setores }) => {
+        const emAberto = setores.filter(d => !preenchido(d)).length;
+        return `<details class="cartao">
+          <summary><b>${h(titulo)}</b> · ${setores.length - emAberto} de ${setores.length} preenchidos</summary>
+          <ul class="lista-nomes">
+            ${setores.map(d => {
+              const nomes = (d.lideres || []).filter(nome => String(nome || '').trim());
+              return `<li class="resumo-departamento"><div><b>${h(d.nome)}</b>
+                ${d.pendente ? '<span class="sit sit-aguardando">A confirmar</span>' : ''}
+                ${nomes.length ? nomes.map(nome => `<div>${h(nome)}</div>`).join('') : '<div class="dica">Sem responsável</div>'}
+              </div></li>`;
+            }).join('')}
+          </ul>
+        </details>`;
+      }).join('')}
+    </div>
+  </section>`;
 }
 
 // ======================================================== DIRIGENTES DO ANO (só leitura)
