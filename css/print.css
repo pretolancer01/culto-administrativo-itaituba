@@ -128,3 +128,34 @@
   .organograma { aspect-ratio: 595 / 839; }
   .organograma svg { position: absolute; width: 141%; top: 0; left: 100%; transform-origin: top left; transform: rotate(90deg); }
 }
+
+@page departamentosPaisagem { size: A4 landscape; margin: 9mm; }
+
+.departamentos-paisagem {
+  color: #213b40;
+  font: 11pt/1.3 Calibri, Arial, sans-serif;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.secao-departamentos-paisagem table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 3mm 2.5mm; }
+.secao-departamentos-paisagem thead { display: table-header-group; }
+.secao-departamentos-paisagem :is(th, td) { vertical-align: top; padding: 0; text-align: left; }
+.cab-departamentos-paisagem { display: flex; align-items: center; gap: 4mm; padding: 3mm 4mm; border-bottom: 1px solid #9bafa8; background: #edf5f1; }
+.cab-departamentos-paisagem img { width: 35mm; height: 13mm; object-fit: contain; }
+.cab-departamentos-paisagem p { margin: 0 0 1mm; color: #425c61; font: 10pt Calibri, Arial, sans-serif; }
+.cab-departamentos-paisagem h2 { margin: 0; color: #14443f; font: bold 22pt Georgia, serif; }
+.setor-paisagem { background: #edf5f1; border: 1px solid #d3e2db; border-radius: 2mm; padding: 2.5mm 3mm; overflow-wrap: anywhere; }
+.secao-administrativa .setor-paisagem { background: #f0f3f6; }
+.secao-geral .setor-paisagem { background: #fcf3e3; border-color: #eee1c9; }
+.setor-paisagem h3 { margin: 0 0 1.2mm; color: #14443f; font-size: 13pt; }
+.setor-paisagem h3 small { display: inline-block; padding-left: 2mm; color: #855719; font-size: 9pt; }
+.setor-paisagem ul { list-style: none; padding: 0; margin: 0; }
+.setor-paisagem li + li { margin-top: 1mm; }
+.setor-paisagem :is(.setor-vaga, .setor-nota) { color: #425c61; margin: 1mm 0 0; }
+.setor-paisagem .setor-nota { border-top: 1px solid #cad8d1; padding-top: 1.2mm; white-space: pre-wrap; font-size: 10pt; }
+
+@media print {
+  #impressao:has(.departamentos-paisagem), .departamentos-paisagem { page: departamentosPaisagem; }
+  .secao-departamentos-paisagem + .secao-departamentos-paisagem { break-before: page; }
+  .secao-departamentos-paisagem tr { break-inside: avoid; }
+}

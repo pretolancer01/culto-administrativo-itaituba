@@ -2,7 +2,7 @@ import { criarCalendario } from './calendario.js';
 import { Store } from './store.js';
 import { criarBackendSupabase } from './backend-supabase.js';
 import { criarBackendDemo } from './backend-demo.js';
-import { montarOrganograma2027, liderancas2026, dirigentes2026, montarCertificados, montarDocumento, montarPlanilhaWord, PARTES_PLANILHA, imprimir, dataPorExtenso } from './print.js';
+import { montarDepartamentosPaisagem, montarOrganograma2027, liderancas2026, dirigentes2026, montarCertificados, montarDocumento, montarPlanilhaWord, PARTES_PLANILHA, imprimir, dataPorExtenso } from './print.js';
 import { nativo, infoApp, corpoInstalar, instalarNoNavegador, procurarAtualizacao, baixarAtualizacao, salvarNoApp, LINK } from './nativo.js';
 import {
   SITUACOES, CARGOS, sigla, nomeComCargo, nomeLider, normalizar, limparNome, uuid, porId, congregacoesAtivas,
@@ -411,6 +411,13 @@ function imprimirOrganograma2027() {
   imprimir(html);
 }
 
+function imprimirDepartamentosPaisagem(ano = store?.ano) {
+  const html = montarDepartamentosPaisagem(store.db, ano);
+  if (!html) return toast('Nenhum departamento para imprimir neste ano.');
+  toast(AVISO_IMPRESSAO, { tempo: 5000 });
+  imprimir(html);
+}
+
 async function escolherModelo(comCertificados = false) {
   return dialogo({
     titulo: 'Como deseja imprimir?',
@@ -419,6 +426,7 @@ async function escolherModelo(comCertificados = false) {
       <p class="dica">Mostra os nomes escolhidos. Para decisões pendentes, indica o nome anterior com o ano de referência.</p>
       <button type="button" data-modelo="branco" class="btn">Em branco</button>
       <p class="dica">Deixa os nomes livres para preencher à mão. Os dois modelos têm espaço para observações.</p>
+      ${comCertificados ? '<button type="button" data-modelo="departamentos-paisagem" class="btn">Departamentos em paisagem</button>' : ''}
       ${comCertificados && store.db.anos.some(a => a.ano === 2027) ? '<button type="button" data-modelo="organograma-2027" class="btn">Organograma de 2027</button>' : ''}
       ${comCertificados ? '<button type="button" data-modelo="certificados" class="btn">Certificados dos dirigentes de 2026</button><button type="button" data-modelo="certificados-departamentos" class="btn">Certificados dos departamentos de 2026</button>' : ''}
     </div>`,
@@ -432,6 +440,7 @@ async function escolherModelo(comCertificados = false) {
 async function escolherImpressao(ano = store?.ano) {
   if (!ano) return;
   const modo = await escolherModelo(true);
+  if (modo === 'departamentos-paisagem') return imprimirDepartamentosPaisagem(ano);
   if (modo === 'organograma-2027') return imprimirOrganograma2027();
   if (modo === 'certificados' || modo === 'certificados-departamentos') {
     // O mesmo diálogo será reutilizado. Aguarda o fechamento do menu anterior.
@@ -1143,6 +1152,7 @@ function campoLider(departamento, lider = null) {
     <div class="busca-obreiros-resultados"></div>`;
 }
 
+const BOTAO_DEPARTAMENTOS_PAISAGEM = '<button type="button" class="btn" data-acao="departamentos-paisagem">🖨️ Departamentos em paisagem</button>';
 const BOTAO_PULPITO_DEPARTAMENTOS = '<button type="button" class="btn btn-primario" data-acao="pulpito" data-inicio="departamentos">📖 Modo púlpito dos departamentos</button>';
 
 function telaDepartamentos() {
@@ -1152,7 +1162,7 @@ function telaDepartamentos() {
     // Os nomes e a estrutura dos cargos podem mudar no cadastro do ano aberto.
     const historico = ano.snapshot.departamentos;
     return `<h2 class="titulo">Departamentos de ${h(ano.ano)}</h2>
-      ${historico.length ? BOTAO_PULPITO_DEPARTAMENTOS : ''}
+      ${historico.length ? BOTAO_PULPITO_DEPARTAMENTOS + BOTAO_DEPARTAMENTOS_PAISAGEM : ''}
       <div class="colunas colunas-3">${TIPOS_DEP.map(([tipo, titulo]) => {
         const grupo = historico.filter(d => d.tipo === tipo);
         return grupo.length ? `<div><h3 class="subtitulo">${h(titulo)}</h3>
@@ -1208,7 +1218,7 @@ function telaDepartamentos() {
   return `
   <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
     <h2 class="titulo" style="margin:0">Departamentos</h2>
-    ${departamentosAtivos(db).length ? BOTAO_PULPITO_DEPARTAMENTOS : ''}
+    ${departamentosAtivos(db).length ? BOTAO_PULPITO_DEPARTAMENTOS + BOTAO_DEPARTAMENTOS_PAISAGEM : ''}
     ${ano.ano === 2027 ? '<button type="button" class="btn" data-acao="organograma-2027">🖨️ Imprimir organograma de 2027</button>' : ''}
     ${leitura() ? '' : `<button class="btn ${ui.editarDeps ? 'btn-primario' : ''}" data-acao="dep-editar">${ui.editarDeps ? '✓ Concluir edição' : '✎ Editar departamentos'}</button>`}
   </div>
@@ -1585,6 +1595,7 @@ const ACOES = {
   },
   'cong-reativar': t => store.acao({ tipo: 'update', tabela: 'congregacoes', id: t.dataset.id, patch: { ativa: true } }),
   'organograma-2027': imprimirOrganograma2027,
+  'departamentos-paisagem': () => imprimirDepartamentosPaisagem(),
   'certificados-2026': () => certificados2026(),
   'certificados-departamentos': () => certificados2026(true),
   'imprimir-final': () => escolherImpressao(),

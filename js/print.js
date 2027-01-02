@@ -497,3 +497,46 @@ export function montarOrganograma2027(db) {
   texto(14, 579, 'Proposta de organização para 2027. O art. 25 do Estatuto de 2009 lista um vice-presidente. O art. 29 usa o plural sem fixar o número de vagas.', 11.5, cinza, false, 814);
   return `<section class="organograma"><svg viewBox="0 0 842 595" font-family="${fonte}" aria-label="Organograma de 2027">${itens.join('')}</svg></section>`;
 }
+
+export function montarDepartamentosPaisagem(db, ano) {
+  if (!ano) return '';
+  const lista = ano.status === 'fechado' && ano.snapshot ? ano.snapshot : listaFinal(db, ano.id);
+  const departamentos = lista.departamentos || [];
+  const cfg = db.configuracoes || {};
+  const igreja = cfg.nome_igreja || 'Assembleia de Deus em Itaituba';
+  const secoes = [
+    ['diretoria', 'Diretoria Geral'],
+    ['administrativa', 'Equipe Administrativa'],
+    ['geral', 'Departamentos Gerais'],
+    ['local', 'Templo Central'],
+  ];
+  function ficha(d) {
+    const responsaveis = (d.lideres || []).filter(nome => String(nome || '').trim());
+    return `<div class="setor-paisagem">
+      <h3>${esc(d.nome)}${d.pendente ? '<small>A confirmar</small>' : ''}</h3>
+      ${responsaveis.length ? `<ul>${responsaveis.map(nome => {
+        const [pessoa, ...funcao] = String(nome).split(' · ');
+        return `<li><b>${esc(pessoa)}</b>${funcao.length ? `<span> · ${esc(funcao.join(' · '))}</span>` : ''}</li>`;
+      }).join('')}</ul>` : '<p class="setor-vaga">Sem responsável definido</p>'}
+      ${d.observacao?.trim() ? `<p class="setor-nota"><b>Observação</b> · ${esc(d.observacao.trim())}</p>` : ''}
+    </div>`;
+  }
+  const paginas = secoes.map(([tipo, titulo]) => {
+    const setores = departamentos.filter(d => d.tipo === tipo);
+    if (!setores.length) return '';
+    const linhas = [];
+    for (let i = 0; i < setores.length; i += 2) {
+      linhas.push(`<tr><td>${ficha(setores[i])}</td><td>${setores[i + 1] ? ficha(setores[i + 1]) : ''}</td></tr>`);
+    }
+    return `<section class="secao-departamentos-paisagem secao-${tipo}">
+      <table>
+        <thead><tr><th colspan="2"><div class="cab-departamentos-paisagem">
+          <img src="${esc(cfg.logo || LOGO_PADRAO)}" alt="">
+          <div><p>${esc(igreja)} · ${esc(ano.ano)}</p><h2>${esc(titulo)}</h2></div>
+        </div></th></tr></thead>
+        <tbody>${linhas.join('')}</tbody>
+      </table>
+    </section>`;
+  }).join('');
+  return paginas ? `<article class="departamentos-paisagem">${paginas}</article>` : '';
+}
