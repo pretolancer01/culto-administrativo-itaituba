@@ -103,6 +103,7 @@ create table if not exists public.pessoas (
 );
 
 alter table public.pessoas add column if not exists irma boolean not null default false;
+alter table public.pessoas add column if not exists telefone text check (telefone is null or telefone ~ '^[1-9][0-9]{7,14}$');
 
 create table if not exists public.alocacoes (
   id             uuid primary key default gen_random_uuid(),
@@ -750,7 +751,7 @@ begin
       'configuracoes', (select to_jsonb(t) from configuracoes t where id = 1),
       'anos',          (select coalesce(jsonb_agg(to_jsonb(t) order by ano), '[]') from anos t),
       'congregacoes',  (select coalesce(jsonb_agg(to_jsonb(t) order by ordem), '[]') from congregacoes t),
-      'pessoas',       (select coalesce(jsonb_agg(to_jsonb(t) - 'nome_norm' order by nome), '[]') from pessoas t),
+      'pessoas',       (select coalesce(jsonb_agg(to_jsonb(t) - 'nome_norm' - 'telefone' order by nome), '[]') from pessoas t),
       'alocacoes',     (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from alocacoes t),
       'departamentos', (select coalesce(jsonb_agg(to_jsonb(t) order by tipo, ordem), '[]') from departamentos t),
       'lideres',       (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from lideres t)));
@@ -818,8 +819,8 @@ begin
 
   insert into anos select * from jsonb_populate_recordset(null::anos, p_dados -> 'anos');
   insert into congregacoes select * from jsonb_populate_recordset(null::congregacoes, p_dados -> 'congregacoes');
-  insert into pessoas (id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em, irma)
-    select id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em, coalesce(irma, false)
+  insert into pessoas (id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em, irma, telefone)
+    select id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em, coalesce(irma, false), telefone
       from jsonb_populate_recordset(null::pessoas, p_dados -> 'pessoas');
   insert into alocacoes select * from jsonb_populate_recordset(null::alocacoes, p_dados -> 'alocacoes');
   insert into departamentos select * from jsonb_populate_recordset(null::departamentos, p_dados -> 'departamentos');
@@ -1249,8 +1250,8 @@ begin
 
   insert into anos select * from jsonb_populate_recordset(null::anos, p_dados -> 'anos');
   insert into congregacoes select * from jsonb_populate_recordset(null::congregacoes, p_dados -> 'congregacoes');
-  insert into pessoas (id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em, irma)
-    select id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em, coalesce(irma, false)
+  insert into pessoas (id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em, irma, telefone)
+    select id, nome, nome_completo, cargo, congregacao_id, ativo, novo_em_ano, observacao, criado_em, coalesce(irma, false), telefone
       from jsonb_populate_recordset(null::pessoas, p_dados -> 'pessoas');
   insert into alocacoes select * from jsonb_populate_recordset(null::alocacoes, p_dados -> 'alocacoes');
   insert into departamentos select * from jsonb_populate_recordset(null::departamentos, p_dados -> 'departamentos');
@@ -1305,7 +1306,7 @@ begin
       'configuracoes', (select to_jsonb(t) from configuracoes t where id = 1),
       'anos',          (select coalesce(jsonb_agg(to_jsonb(t) order by ano), '[]') from anos t),
       'congregacoes',  (select coalesce(jsonb_agg(to_jsonb(t) order by ordem), '[]') from congregacoes t),
-      'pessoas',       (select coalesce(jsonb_agg(to_jsonb(t) - 'nome_norm' order by nome), '[]') from pessoas t),
+      'pessoas',       (select coalesce(jsonb_agg(to_jsonb(t) - 'nome_norm' - 'telefone' order by nome), '[]') from pessoas t),
       'alocacoes',     (select coalesce(jsonb_agg(to_jsonb(t) - 'observacao'), '[]') from alocacoes t),
       'departamentos', (select coalesce(jsonb_agg(to_jsonb(t) order by tipo, ordem), '[]') from departamentos t),
       'lideres',       (select coalesce(jsonb_agg(to_jsonb(t)), '[]') from lideres t),

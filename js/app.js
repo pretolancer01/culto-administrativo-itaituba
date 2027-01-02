@@ -983,6 +983,30 @@ conteudo.addEventListener('touchend', e => {
 }, { passive: true });
 
 // ======================================================== OBREIROS
+function telefoneWhatsApp(valor) {
+  const entrada = String(valor || '').trim();
+  if (!entrada) return null;
+  const digitos = entrada.replace(/\D/g, '');
+  const internacional = entrada.startsWith('+');
+  const numero = !internacional && [10, 11].includes(digitos.length) ? '55' + digitos : digitos;
+  const valido = numero.startsWith('55') ? /^55[1-9]\d{9,10}$/.test(numero)
+    : internacional && /^[1-9]\d{7,14}$/.test(numero);
+  if (!/^\+?[\d\s().-]+$/.test(entrada) || !valido) {
+    throw new Error('Informe o telefone com DDD. Para outro país, inclua + e o código do país.');
+  }
+  return numero;
+}
+
+function linkWhatsApp(pessoa) {
+  const numero = pessoa.telefone;
+  if (leitura() || !numero || !/^[1-9]\d{7,14}$/.test(numero)) return '';
+  const br = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(numero);
+  const exibicao = br ? '(' + br[1] + ') ' + br[2] + '-' + br[3] : '+' + numero;
+  const destino = nativo ? '' : ' target="_blank" rel="noopener noreferrer"';
+  return '<div><a href="https://wa.me/' + numero + '"' + destino + ' aria-label="Abrir WhatsApp de ' +
+    h(pessoa.nome) + '">' + exibicao + '</a></div>';
+}
+
 function telaObreiros() {
   const db = store.db, ano = store.ano;
   if (!ano) return '';
@@ -1007,6 +1031,7 @@ function telaObreiros() {
     if (!sits.length) sits.push('<span class="sit sit-livre">Disponível</span>');
     return `<li class="obreiro"><div class="obreiro-info">
         <div><b>${h(p.nome)}</b> ${tagCargo(p)} ${o.promocao ? `<span class="selo-promo">⬆ ${h(textoPromocao(o.promocao))}</span>` : ''}</div>
+        ${linkWhatsApp(p)}
         <small class="dica">${[p.nome_completo && normalizar(p.nome_completo) !== normalizar(p.nome) ? h(p.nome_completo) : '', onde ? 'congrega em ' + h(onde) : ''].filter(Boolean).join(' · ')}</small>
         <div class="obreiro-sits">${sits.join(' ')}</div>
       </div>
@@ -1034,6 +1059,7 @@ function telaObreiros() {
     <form id="form-obreiro" class="form-obreiro">
       <label>Nome (como aparece na lista) <input name="nome" required autocapitalize="words"></label>
       <label>Nome completo (opcional) <input name="nome_completo" autocapitalize="words"></label>
+      <label>Telefone / WhatsApp (com DDD) <input name="telefone" type="tel" autocomplete="tel" maxlength="30"></label>
       <div class="colunas">
         <label>Cargo <select name="cargo">${opcoesCargo()}</select></label>
         <label>Congrega em <select name="congregacao_id">${opcoesCongregacao()}</select></label>
@@ -1056,7 +1082,7 @@ conteudo.addEventListener('submit', e => {
     if (!limparNome(d.nome)) { toast('Digite o nome do obreiro.', { erro: true }); return; }
     try {
       store.acao({ tipo: 'upsert', tabela: 'pessoas', linha: { id: uuid(), nome: limparNome(d.nome), nome_completo: limparNome(d.nome_completo) || null,
-        cargo: d.cargo || null, irma: ui.obIrmas, congregacao_id: d.congregacao_id || null, ativo: true, novo_em_ano: store.ano?.ano ?? null, observacao: null } });
+        cargo: d.cargo || null, telefone: telefoneWhatsApp(d.telefone), irma: ui.obIrmas, congregacao_id: d.congregacao_id || null, ativo: true, novo_em_ano: store.ano?.ano ?? null, observacao: null } });
       toast(`${limparNome(d.nome)} cadastrado.`);
     } catch (err) { toast(err.message, { erro: true }); }
   }
@@ -1428,6 +1454,7 @@ const ACOES = {
     const r = await dialogo({ titulo: 'Cadastro da pessoa', corpo: `
       <label>Nome (como aparece na lista e no documento) <input name="nome" value="${h(p.nome)}" required></label>
       <label>Nome completo <input name="nome_completo" value="${h(p.nome_completo || '')}"></label>
+      <label>Telefone / WhatsApp (com DDD) <input name="telefone" type="tel" autocomplete="tel" maxlength="30" value="${p.telefone ? '+' + h(p.telefone) : ''}"></label>
       <label>Cargo <select name="cargo">${opcoesCargo(p.cargo)}</select></label>
       <p class="dica" style="margin:.1rem 0 .4rem">Aqui é só para corrigir o cadastro. Promoção no culto: use <b>⬆ Promover</b> (fica registrada).</p>
       <label>Congrega em <select name="congregacao_id">${opcoesCongregacao(p.congregacao_id)}</select></label>
@@ -1441,6 +1468,8 @@ const ACOES = {
     if ((r.cargo || null) !== (p.cargo || null)) patch.cargo = r.cargo || null;
     if ((r.congregacao_id || null) !== (p.congregacao_id || null)) patch.congregacao_id = r.congregacao_id || null;
     if ((r.obs || null) !== (p.observacao || null)) patch.observacao = r.obs || null;
+    const telefone = telefoneWhatsApp(r.telefone);
+    if (telefone !== (p.telefone || null)) patch.telefone = telefone;
     if ((r.irma === 'true') !== Boolean(p.irma)) patch.irma = r.irma === 'true';
     if (r.retirar) patch.ativo = false;
     if (!Object.keys(patch).length) return;
