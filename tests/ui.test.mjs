@@ -71,6 +71,23 @@ await teste('editor: senha errada é recusada, a certa entra', async () => {
   assert.equal(txt, '12', 'ano novo começa com tudo aguardando decisão');
 });
 
+await teste('modo púlpito dos departamentos percorre apenas as equipes do ano', async () => {
+  await pc.click('[data-aba=departamentos]');
+  await pc.click('[data-acao=pulpito][data-inicio=departamentos]');
+  await pc.waitForSelector('#pulpito:not([hidden]) .pulpito-titulo');
+  const secoes = new Set();
+  const proximo = pc.locator('#pulpito [data-pulpito="1"]');
+  for (let i = 0; i < 90; i++) {
+    secoes.add(await pc.locator('.pulpito-topo span').first().innerText());
+    if (await proximo.isDisabled()) break;
+    await proximo.click();
+  }
+  assert.ok(await proximo.isDisabled());
+  assert.deepEqual([...secoes], ['Diretoria Geral', 'Área Administrativa', 'Departamentos Gerais', 'Templo Central — Departamentos Locais']);
+  await pc.keyboard.press('Escape');
+  assert.ok(await pc.locator('#pulpito').isHidden());
+});
+
 await teste('organograma 2027: cadastro por cargo, vacâncias, funções do Conselho e impressão', async () => {
   const contexto = await browser.newContext({ viewport: CELULAR, serviceWorkers: 'block' });
   try {

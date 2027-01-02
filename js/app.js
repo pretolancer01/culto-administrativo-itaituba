@@ -1078,6 +1078,8 @@ function campoLider(departamento, lider = null) {
     <div class="busca-obreiros-resultados"></div>`;
 }
 
+const BOTAO_PULPITO_DEPARTAMENTOS = '<button type="button" class="btn btn-primario" data-acao="pulpito" data-inicio="departamentos">📖 Modo púlpito dos departamentos</button>';
+
 function telaDepartamentos() {
   const db = store.db, ano = store.ano;
   if (!ano) return '';
@@ -1085,6 +1087,7 @@ function telaDepartamentos() {
     // Os nomes e a estrutura dos cargos podem mudar no cadastro do ano aberto.
     const historico = ano.snapshot.departamentos;
     return `<h2 class="titulo">Departamentos de ${h(ano.ano)}</h2>
+      ${historico.length ? BOTAO_PULPITO_DEPARTAMENTOS : ''}
       <div class="colunas colunas-3">${TIPOS_DEP.map(([tipo, titulo]) => {
         const grupo = historico.filter(d => d.tipo === tipo);
         return grupo.length ? `<div><h3 class="subtitulo">${h(titulo)}</h3>
@@ -1134,6 +1137,7 @@ function telaDepartamentos() {
   return `
   <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap">
     <h2 class="titulo" style="margin:0">Departamentos</h2>
+    ${departamentosAtivos(db).length ? BOTAO_PULPITO_DEPARTAMENTOS : ''}
     ${ano.ano === 2027 ? '<button type="button" class="btn" data-acao="organograma-2027">🖨️ Imprimir organograma de 2027</button>' : ''}
     ${leitura() ? '' : `<button class="btn ${ui.editarDeps ? 'btn-primario' : ''}" data-acao="dep-editar">${ui.editarDeps ? '✓ Concluir edição' : '✎ Editar departamentos'}</button>`}
   </div>
@@ -1951,18 +1955,18 @@ window.addEventListener('keydown', e => {
 // ======================================================== MODO PÚLPITO
 // Leitura no tablet em letra bem grande, um item por vez, na mesma ordem do documento.
 const pulpito = { itens: [], i: 0 };
-function itensPulpito() {
+function itensPulpito(somenteDepartamentos = false) {
   const ano = store.ano;
   const lista = ano.status === 'fechado' && ano.snapshot ? ano.snapshot : listaFinal(store.db, ano.id);
-  const itens = [{ secao: '', titulo: store.db.configuracoes?.titulo_documento || 'Culto Administrativo', nomes: [dataPorExtenso(lista.data_culto) || String(ano.ano)], capa: true }];
+  const itens = somenteDepartamentos ? [] : [{ secao: '', titulo: store.db.configuracoes?.titulo_documento || 'Culto Administrativo', nomes: [dataPorExtenso(lista.data_culto) || String(ano.ano)], capa: true }];
   const deps = (tipo, secao) => lista.departamentos.filter(d => d.tipo === tipo)
     .forEach(d => itens.push({ secao, titulo: d.nome, nomes: d.lideres.length ? d.lideres : [d.pendente ? 'a definir' : '—'] }));
   deps('diretoria', 'Diretoria Geral');
   deps('administrativa', 'Área Administrativa');
-  lista.congregacoes.forEach((c, i) => itens.push({ secao: 'Dirigentes das Congregações' + (c.area ? ' · ' + c.area : ''), titulo: `${i + 1}. ${c.nome}`, nomes: [c.dirigente || '—'] }));
+  if (!somenteDepartamentos) lista.congregacoes.forEach((c, i) => itens.push({ secao: 'Dirigentes das Congregações' + (c.area ? ' · ' + c.area : ''), titulo: `${i + 1}. ${c.nome}`, nomes: [c.dirigente || '—'] }));
   deps('geral', 'Departamentos Gerais');
   deps('local', 'Templo Central — Departamentos Locais');
-  (lista.promocoes || []).forEach(x => itens.push({ secao: 'Promoções', titulo: x.nome, nomes: [`${x.cargo_anterior || 'Irmão'} → ${x.cargo_novo}`] }));
+  if (!somenteDepartamentos) (lista.promocoes || []).forEach(x => itens.push({ secao: 'Promoções', titulo: x.nome, nomes: [`${x.cargo_anterior || 'Irmão'} → ${x.cargo_novo}`] }));
   return itens;
 }
 // contador dentro da seção ("3 de 12"), não do documento inteiro
@@ -1987,7 +1991,9 @@ function desenharPulpito() {
 }
 function abrirPulpito(inicio) {
   if (!store?.ano) return;
-  pulpito.itens = itensPulpito(); pulpito.i = 0;
+  const itens = itensPulpito(inicio === 'departamentos');
+  if (!itens.length) return;
+  pulpito.itens = itens; pulpito.i = 0;
   // aberto pela aba Dirigentes: começa na 1ª congregação (dá para voltar à Diretoria com "Anterior")
   if (inicio === 'congregacoes') pulpito.i = Math.max(0, pulpito.itens.findIndex(x => x.secao.startsWith('Dirigentes das Congregações')));
   const el = $('#pulpito'); if (el.hidden) marcarHistorico(); el.hidden = false; document.body.classList.add('com-pulpito');
