@@ -495,6 +495,7 @@ export function listaFinal(db, anoId) {
       return { nome: c.nome, area: c.area || null, ordem: c.ordem,
                vice_dirigente: nomeNoAno(db, porId(db.pessoas, al?.vice_pessoa_id), anoId) || al?.vice_dirigente || null,
                dirigente: p ? nomeComCargo(p) : null,
+               observacao_pulpito: al?.observacao_pulpito || null,
                situacao: al?.situacao || 'aguardando' };
     }),
     departamentos: departamentosAtivos(db).map(d => ({

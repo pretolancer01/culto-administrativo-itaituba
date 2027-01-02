@@ -120,6 +120,8 @@ create table if not exists public.alocacoes (
   constraint alocacao_pessoa_unica unique (ano_id, pessoa_id)
 );
 
+alter table public.alocacoes add column if not exists observacao_pulpito text check (char_length(observacao_pulpito) <= 500);
+
 create table if not exists public.departamentos (
   id         uuid primary key default gen_random_uuid(),
   nome       text not null,
@@ -1153,6 +1155,7 @@ language sql stable security definer set search_path = public as $$
                'nome', c.nome, 'area', c.area, 'ordem', c.ordem,
                'vice_dirigente', case when vice.id is null then nullif(al.vice_dirigente, '') else nome_com_cargo(vice.cargo, vice.nome) end,
                'dirigente', case when p.id is null then null else nome_com_cargo(p.cargo, p.nome) end,
+               'observacao_pulpito', al.observacao_pulpito,
                'situacao', coalesce(al.situacao, 'aguardando'))
              order by c.ordem, c.nome)
         from congregacoes c

@@ -596,7 +596,10 @@ function telaDirigentes() {
   };
   const linha = l => `<li class="dir-linha ${l.pessoa ? '' : 'sem'}"><span class="dir-num">${numero.get(l.congregacao.id)}.</span>
     <span class="dir-cong">${h(l.congregacao.nome)}</span>
-    <span class="dir-nome">${l.pessoa ? h(nomeComCargo(l.pessoa)) + ' ' + seloPromocao(l.pessoa, ano.id) : '<span class="dica">ainda sem dirigente</span>'}${origem(l)}${destinoAnterior(l, true)}</span>${rotulo(l)}</li>`;
+    <span class="dir-nome">${l.pessoa ? h(nomeComCargo(l.pessoa)) + ' ' + seloPromocao(l.pessoa, ano.id) : '<span class="dica">ainda sem dirigente</span>'}${origem(l)}${destinoAnterior(l, true)}
+      ${l.alocacao?.observacao_pulpito ? `<small class="dir-observacao">${h(l.alocacao.observacao_pulpito)}</small>` : ''}
+      ${!bloqueado() && l.alocacao ? `<button type="button" class="btn btn-peq" data-acao="observacao-pulpito" data-cong="${h(l.congregacao.id)}">${l.alocacao.observacao_pulpito ? 'Editar observação para o púlpito' : 'Adicionar observação para o púlpito'}</button>` : ''}
+    </span>${rotulo(l)}</li>`;
   const areas = areasDe(linhas);
   const corpo = areas.map(a => {
     const da = linhas.filter(l => (l.congregacao.area || 'Sem área') === a);
@@ -606,7 +609,7 @@ function telaDirigentes() {
   const filtros = [['todas', 'Todas'], ['com', `Com dirigente (${r.comDirigente.length})`], ['sem', `Sem dirigente (${r.total - r.comDirigente.length})`]];
   return `
   <h2 class="titulo">Dirigentes de ${ano.ano} <small class="dica">${r.comDirigente.length} de ${r.total} definidos</small></h2>
-  <p class="dica" style="margin-top:0">Só consulta: mostra quem ficou à frente de cada congregação em ${ano.ano}. Para alterar, use a aba Congregações.</p>
+  <p class="dica" style="margin-top:0">Para alterar o dirigente, use a aba Congregações.</p>
   <button class="btn btn-primario btn-sequencia" data-acao="pulpito" data-inicio="congregacoes">📖 Modo púlpito: ler em letra grande, um por vez</button>
   <div class="chips" style="margin-bottom:.6rem">${filtros.map(([k, v]) => `<button class="chip ${so === k ? 'ativo' : ''}" data-dir-filtro="${k}">${v}</button>`).join('')}</div>
   ${linhas.length ? `<div class="colunas colunas-dir">${corpo}</div>` : '<p class="vazio">Nenhuma congregação neste filtro.</p>'}`;
@@ -1549,6 +1552,21 @@ const ACOES = {
   'baixar-departamentos': () => baixarPlanilha('departamentos'),
   'baixar-templo': () => baixarPlanilha('templo'),
   pulpito: t => abrirPulpito(t.dataset.inicio),
+  'observacao-pulpito': async t => {
+    if (bloqueado()) return;
+    const anoId = store.anoId;
+    const al = alocacao(store.db, anoId, t.dataset.cong);
+    const congregacao = porId(store.db.congregacoes, t.dataset.cong);
+    if (!al || !congregacao) return;
+    const dados = await dialogo({
+      titulo: 'Observação para o púlpito · ' + congregacao.nome,
+      corpo: `<label>Texto para exibir abaixo do nome<textarea name="observacao" rows="4" maxlength="500">${h(al.observacao_pulpito || '')}</textarea></label>`,
+    });
+    if (!dados || store.anoId !== anoId || bloqueado()) return;
+    const observacao = dados.observacao.trim().slice(0, 500) || null;
+    store.acao({ tipo: 'update', tabela: 'alocacoes', id: al.id, patch: { observacao_pulpito: observacao } });
+    toast(observacao ? 'Observação salva para o púlpito.' : 'Observação retirada do púlpito.');
+  },
   'anotar': async t => {
     const al = alocacao(store.db, store.anoId, t.dataset.cong);
     const c = porId(store.db.congregacoes, t.dataset.cong);
@@ -1994,7 +2012,7 @@ function itensPulpito(somenteDepartamentos = false) {
     .forEach(d => itens.push({ secao, titulo: d.nome, nomes: d.lideres.length ? d.lideres : [d.pendente ? 'a definir' : '—'] }));
   deps('diretoria', 'Diretoria Geral');
   deps('administrativa', 'Área Administrativa');
-  if (!somenteDepartamentos) lista.congregacoes.forEach((c, i) => itens.push({ secao: 'Dirigentes das Congregações' + (c.area ? ' · ' + c.area : ''), titulo: `${i + 1}. ${c.nome}`, nomes: [c.dirigente || '—'] }));
+  if (!somenteDepartamentos) lista.congregacoes.forEach((c, i) => itens.push({ secao: 'Dirigentes das Congregações' + (c.area ? ' · ' + c.area : ''), titulo: `${i + 1}. ${c.nome}`, nomes: [c.dirigente || '—'], observacao: c.observacao_pulpito }));
   deps('geral', 'Departamentos Gerais');
   deps('local', 'Templo Central — Departamentos Locais');
   if (!somenteDepartamentos) (lista.promocoes || []).forEach(x => itens.push({ secao: 'Promoções', titulo: x.nome, nomes: [`${x.cargo_anterior || 'Irmão'} → ${x.cargo_novo}`] }));
@@ -2014,6 +2032,7 @@ function desenharPulpito() {
     <div class="pulpito-corpo ${it.capa ? 'capa' : ''} ${it.nomes.length > 4 ? 'muitos' : it.nomes.length > 2 ? 'varios' : ''}">
       <div class="pulpito-titulo">${h(it.titulo)}</div>
       ${it.nomes.map(n => `<div class="pulpito-nome">${h(n)}</div>`).join('')}
+      ${it.observacao ? `<div class="pulpito-observacao">${h(it.observacao)}</div>` : ''}
     </div>
     <div class="pulpito-nav">
       <button data-pulpito="-1" ${i === 0 ? 'disabled' : ''}>◀ Anterior</button>
