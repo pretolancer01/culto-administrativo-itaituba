@@ -427,11 +427,11 @@ export function montarOrganograma2027(db) {
     texto(x+13, y+21, titulo, 17, verde, true, w-26);
     texto(x+13, y+37, subtitulo, 11, cinza, false, w-26);
   }
-  function campo(x, y, w, recuo, rotulo, valor) {
+  function campo(x, y, w, recuo, rotulo, valor, compacto = false) {
     texto(x, y, rotulo, 12.5, tinta, true, recuo-4);
-    caixa(x+recuo, y-15, w-recuo, 18, '#fff', 0);
+    caixa(x+recuo, y-(compacto ? 10 : 15), w-recuo, compacto ? 13 : 18, '#fff', 0);
     linha(`M${x+recuo} ${y+3}H${x+w}`);
-    texto(x+recuo+3, y-2, valor, 11.5, tinta, false, w-recuo-6, 'Arial, sans-serif');
+    texto(x+recuo+3, y-(compacto ? 0 : 2), valor, 11.5, tinta, false, w-recuo-6, 'Arial, sans-serif');
   }
   texto(14, 24, 'ASSEMBLEIA DE DEUS EM ITAITUBA   /   PA', 11, '#855719', true);
   texto(14, 53, 'Organograma da igreja', 26, verde, false, 268, 'Georgia, serif');
@@ -455,12 +455,18 @@ export function montarOrganograma2027(db) {
     .forEach((cargo, i) => campo(26, 416+i*28, 376, 178, cargo, nomes('geral', cargo)));
   painel(428, 352, 400, 165, 'Equipe administrativa', 'Apoio operacional  •  2027', '#f0f3f6');
   const cemini = cargos.get('administrativa/administrativo do cemini') || [];
-  const linhas = ['Secretaria', 'Financeiro', 'Apoio', 'Serviços gerais']
-    .map(cargo => [cargo, nomes('administrativa', cargo)]);
+  const linhas = [
+    ['Secretaria'],
+    ['Financeiro'],
+    ['Assistente do Financeiro', 'Assistente do Financeiro (funcionária)'],
+    ['1º Apoio Voluntário ao Financeiro', '1º Apoio ao Financeiro (voluntário)'],
+    ['2º Apoio Voluntário ao Financeiro', '2º Apoio ao Financeiro (voluntário)'],
+    ['Apoio'],
+    ['Serviços gerais'],
+  ].map(([cargo, rotulo = cargo]) => [rotulo, nomes('administrativa', cargo)]);
   if (cemini.length) linhas.push(['CEMINI', cemini[0].nome]);
   if (cemini.length > 1) linhas.push(['CEMINI', juntar(cemini.slice(1))]);
-  const passo = Math.min(28, 100 / (linhas.length - 1));
-  linhas.forEach(([cargo, nome], i) => campo(440, 405+i*passo, 376, 90, cargo, nome));
+  linhas.forEach(([cargo, nome], i) => campo(440, 402+i*13.5, 376, 166, cargo, nome, true));
   // O Conselho Jurídico tem espaço próprio, fora dos órgãos enumerados no art. 47.
   caixa(14, 525, 814, 31, '#edf5f1');
   campo(26, 546, 790, 120, 'Conselho Jurídico', nomes('geral', 'Conselho Jurídico'));
